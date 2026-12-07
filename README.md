@@ -142,7 +142,7 @@ of the same app use the iOS key.
 | `autoShow` | `true` | Show the sheet on launch when no consent exists |
 | `debug` | `false` | Verbose logging under subsystem `ai.iqworks.consentiq`. Turn it on in debug builds only |
 | `identityToken` | `nil` | Your server's signature for this person, sent with every submission for the `subjectId` you supply (never with a generated id, which it cannot match). ConsentIQ verifies it and marks the record verified by your organization. Sign on your server, never in the app |
-| `onError` | `nil` | Called when the SDK recovers from a failure: a TCF screen that could not load or answer, a decision ConsentIQ refused for good (`400`, `403`, `404`, `409`, `422`, or any failure on a property that requires a captcha on every submit), or a restore refused with `403` |
+| `onError` | `nil` | Called when the SDK recovers from a failure: a TCF screen that could not load or answer, a decision ConsentIQ refused for good (`400`, `403`, `404`, `409`, `422`, or any failure on a property that requires a captcha on every submit), a restore refused with `403`, or a property config that could not be fetched (`ConfigLoadError`, with the `ConsentIQAPIError` or `URLError` in `underlying`) |
 
 `ConsentIQ` (`@MainActor`, `ObservableObject`, use `ConsentIQ.shared`)
 

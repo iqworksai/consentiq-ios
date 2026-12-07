@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A property config that cannot be fetched (offline, DNS, a server error) calls `onError` with the new `ConfigLoadError`, whose `underlying` is the `ConsentIQAPIError` or `URLError`. It was only logged before.
 - A subject id containing `/` is looked up as one path segment, as on Android and Flutter.
 - A decision ConsentIQ has not recorded is kept for a later resend on no answer, a `5xx`, `429` or
   an unanswered challenge, not only on `429`, and a newer decision replaces it. A `400`, `403`,

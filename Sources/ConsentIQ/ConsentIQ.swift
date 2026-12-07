@@ -102,7 +102,7 @@ public final class ConsentIQ: ObservableObject {
         do {
             subjectId = resolveSubjectId(config)
 
-            let propertyConfig = try await client.getConfig()
+            let propertyConfig = try await loadConfig(client: client, config: config)
             self.config = propertyConfig
             regulation = propertyConfig.resolvedRegulation
             language = config.language ?? propertyConfig.property.defaultLanguage ?? "en"
@@ -137,6 +137,16 @@ public final class ConsentIQ: ObservableObject {
         } catch {
             logger.error("Failed to initialize: \(error.localizedDescription)")
             isLoading = false
+        }
+    }
+
+    private func loadConfig(client: ConsentIQAPIClient, config: ConsentIQConfig) async throws -> PropertyConfig {
+        do {
+            return try await client.getConfig()
+        } catch {
+            // A reconfigure cancels this load, which is no failure to report.
+            if !Task.isCancelled { config.onError?(ConfigLoadError(underlying: error)) }
+            throw error
         }
     }
 
