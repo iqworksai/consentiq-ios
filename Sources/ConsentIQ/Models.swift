@@ -454,6 +454,14 @@ public struct InvalidSubjectIdError: Error, CustomStringConvertible, Sendable {
     }
 }
 
+/// The property config could not be fetched (offline, DNS, a server error), so nothing shows this session.
+/// `underlying` is the `ConsentIQAPIError` or `URLError` that stopped it.
+public struct ConfigLoadError: Error, LocalizedError, Sendable {
+    public let underlying: any Error
+
+    public var errorDescription: String? { "ConsentIQ config could not be loaded: \(underlying.localizedDescription)" }
+}
+
 public struct ConsentSubmissionResult: Decodable, Sendable {
     public var success: Bool
     public var consentId: String

@@ -187,6 +187,33 @@ final class ConsentIQStateTests: XCTestCase {
         XCTAssertTrue(logLines.contains { $0.hasPrefix("[ConsentIQ] Failed to initialize: Property not found") }, "\(logLines)")
     }
 
+    func testConfigFailureIsReportedThroughOnError() async {
+        StubURLProtocol.stub("GET", Fixtures.configPath, StubResponse(status: 503, json: #"{"error":"Service unavailable"}"#))
+        var errors: [Error] = []
+        var configuration = config()
+        configuration.onError = { errors.append($0) }
+
+        await makeSDK().initialize(configuration)
+
+        XCTAssertEqual(errors.count, 1)
+        let failure = errors.first as? ConfigLoadError
+        XCTAssertEqual((failure?.underlying as? ConsentIQAPIError)?.statusCode, 503)
+        XCTAssertEqual(failure?.localizedDescription, "ConsentIQ config could not be loaded: Service unavailable")
+    }
+
+    func testConfigNetworkFailureIsReportedThroughOnError() async {
+        var errors: [Error] = []
+        var configuration = config()
+        configuration.onError = { errors.append($0) }
+        let sdk = makeSDK()
+
+        await sdk.initialize(configuration)
+
+        XCTAssertFalse(sdk.isLoading)
+        XCTAssertEqual(errors.count, 1)
+        XCTAssertEqual(((errors.first as? ConfigLoadError)?.underlying as? URLError)?.code, .cannotConnectToHost)
+    }
+
     func testAutoShowFalseNeverOpensSheet() async {
         stubConfig()
         stubConsentLookup(Fixtures.noConsentJSON)
