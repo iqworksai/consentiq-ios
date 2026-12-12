@@ -241,6 +241,31 @@ final class ConsentIQTcfRobustnessTests: TcfSDKTestCase {
         XCTAssertEqual(standard.object(forKey: "IABTCF_gdprApplies") as? Int, 1)
     }
 
+    func testDecisionWithEmptyKeysIsRejectedAndLeavesStoredKeys() async {
+        seedOurEarlierDecision()
+        TcfKeyStore().write(keys: [
+            "IABTCF_TCString": "CQ-old", "IABTCF_PurposeConsents": "11",
+            "IABTCF_PublisherRestrictions2": "_1", "IABTCF_AddtlConsent": "2~1~dv.",
+        ])
+        storage.saveTcfStored(["tcString": "CQ-old"])
+        let before = remainingTcfKeys
+        stubConfig(tcf: Fixtures.tcfJSON())
+        page.onStart = [FakeTcfPage.show]
+        page.onPresent = [#"{"type":"decision","keys":{},"scope":"all","consent":{"analytics":true}}"#]
+        let sdk = makeSDK()
+
+        await initialize(sdk)
+
+        XCTAssertEqual(errorCodes, [TcfError.invalidDecision])
+        XCTAssertEqual(remainingTcfKeys, before)
+        XCTAssertEqual(standard.string(forKey: "IABTCF_TCString"), "CQ-old")
+        XCTAssertEqual(standard.string(forKey: "IABTCF_PurposeConsents"), "11")
+        XCTAssertEqual(standard.string(forKey: "IABTCF_PublisherRestrictions2"), "_1")
+        XCTAssertEqual(standard.string(forKey: "IABTCF_AddtlConsent"), "2~1~dv.")
+        XCTAssertEqual(storage.loadTcfStored()?["tcString"] as? String, "CQ-old")
+        XCTAssertFalse(events.contains("accept"))
+    }
+
     func seedOurEarlierDecision() {
         TcfKeyStore().claimCmp(id: 300, version: 1)
         TcfKeyStore().writeGdprApplies(1)

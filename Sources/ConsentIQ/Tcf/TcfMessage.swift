@@ -66,7 +66,7 @@ struct TcfPageMessage {
         case "closed": return .closed
         case "error": return .error(code: object["code"] as? String)
         case "decision":
-            guard let keys = object["keys"] as? [String: Any] else { return .error(code: TcfError.invalidDecision) }
+            guard let keys = object["keys"] as? [String: Any], !keys.isEmpty else { return .error(code: TcfError.invalidDecision) }
             return .decision(TcfDecision(
                 keys: keys,
                 stored: object["stored"] as? [String: Any],
