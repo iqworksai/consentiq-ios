@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A TCF decision writes Google's Additional Consent string, `IABTCF_AddtlConsent`, to `UserDefaults.standard` when the consent page sends it. A later decision without it removes the stored value, and `resetConsent()`, expired consent and turning TCF off remove it with the other TCF decision keys.
 - A property config that cannot be fetched (offline, DNS, a server error) calls `onError` with the new `ConfigLoadError`, whose `underlying` is the `ConsentIQAPIError` or `URLError`. It was only logged before.
 - A subject id containing `/` is looked up as one path segment, as on Android and Flutter.
 - A decision ConsentIQ has not recorded is kept for a later resend on no answer, a `5xx`, `429` or

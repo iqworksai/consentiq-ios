@@ -65,6 +65,28 @@ final class TcfKeyStoreTests: XCTestCase {
         XCTAssertEqual(TcfKeyStore.publisherRestrictionKeys.count, 11)
     }
 
+    func testAdditionalConsentIsWrittenAndRemovedWhenALaterDecisionOmitsIt() {
+        TcfKeyStore().write(keys: ["IABTCF_TCString": "CQ-1", "IABTCF_AddtlConsent": "2~1.35.41~dv.9"])
+        XCTAssertEqual(standard.string(forKey: "IABTCF_AddtlConsent"), "2~1.35.41~dv.9")
+
+        TcfKeyStore().write(keys: ["IABTCF_TCString": "CQ-2"])
+
+        XCTAssertNil(standard.object(forKey: "IABTCF_AddtlConsent"))
+        XCTAssertEqual(standard.string(forKey: "IABTCF_TCString"), "CQ-2")
+    }
+
+    func testClearDecisionAndClearAllRemoveAdditionalConsent() {
+        let store = TcfKeyStore()
+        store.claimCmp(id: 300, version: 1)
+        store.write(keys: ["IABTCF_AddtlConsent": "2~1.35~dv."])
+        store.clearDecision()
+        XCTAssertNil(standard.object(forKey: "IABTCF_AddtlConsent"))
+
+        store.write(keys: ["IABTCF_AddtlConsent": "2~1.35~dv."])
+        store.clearAll()
+        XCTAssertNil(standard.object(forKey: "IABTCF_AddtlConsent"))
+    }
+
     private func writeFullDecision() {
         var keys: [String: Any] = [:]
         for key in TcfKeyStore.decisionKeys {
@@ -84,7 +106,7 @@ final class TcfKeyStoreTests: XCTestCase {
         for key in TcfKeyStore.decisionKeys {
             XCTAssertNil(standard.object(forKey: key), key)
         }
-        XCTAssertEqual(TcfKeyStore.decisionKeys.count, 26)
+        XCTAssertEqual(TcfKeyStore.decisionKeys.count, 27)
         XCTAssertEqual(standard.object(forKey: "IABTCF_CmpSdkID") as? Int, 300)
         XCTAssertEqual(standard.object(forKey: "IABTCF_CmpSdkVersion") as? Int, 1)
         XCTAssertEqual(standard.object(forKey: "IABTCF_gdprApplies") as? Int, 1)

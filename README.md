@@ -212,6 +212,8 @@ When a property has IAB TCF turned on in the dashboard, the SDK follows the IAB 
 - A decision writes every `IABTCF_*` key to `UserDefaults.standard`, removes publisher restriction
   keys that no longer apply, updates `consent` and calls `onAccept`, `onReject` or `onSave`, then
   `onConsentChange`. ConsentIQ has already recorded the consent, so it is not sent again.
+- Where the property works with Google ad partners, a decision also carries Google's Additional
+  Consent string, `IABTCF_AddtlConsent`. A later decision without it removes the stored value.
 - Call `showPrivacyChoices()` (or `presentPrivacyChoices(from:)` in UIKit) from your privacy
   settings to reopen the screens. A reopened screen has its own close button, which reports
   `onClose`.

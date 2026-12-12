@@ -7,13 +7,16 @@ struct TcfKeyStore {
     static let cmpSdkVersionKey = "IABTCF_CmpSdkVersion"
     static let gdprAppliesKey = "IABTCF_gdprApplies"
     static let publisherRestrictionKeys = (1...11).map { "IABTCF_PublisherRestrictions\($0)" }
+    static let addtlConsentKey = "IABTCF_AddtlConsent"
+    // A decision omits these when they no longer apply, so a value left from an older decision must go.
+    static let removedWhenAbsentKeys = publisherRestrictionKeys + [addtlConsentKey]
     static let writtenCmpIdKey = "consentiq_tcf_cmp_id"
     static let decisionKeys = [
         "IABTCF_TCString", "IABTCF_VendorConsents", "IABTCF_VendorLegitimateInterests", "IABTCF_DisclosedVendors",
         "IABTCF_PurposeConsents", "IABTCF_PurposeLegitimateInterests", "IABTCF_SpecialFeaturesOptIns",
         "IABTCF_PublisherConsent", "IABTCF_PublisherLegitimateInterests", "IABTCF_PublisherCustomPurposesConsents",
         "IABTCF_PublisherCustomPurposesLegitimateInterests", "IABTCF_PolicyVersion", "IABTCF_PublisherCC",
-        "IABTCF_PurposeOneTreatment", "IABTCF_UseNonStandardTexts",
+        "IABTCF_PurposeOneTreatment", "IABTCF_UseNonStandardTexts", addtlConsentKey,
     ] + publisherRestrictionKeys
     static let cmpKeys: Set<String> = [cmpSdkIdKey, cmpSdkVersionKey]
 
@@ -36,7 +39,7 @@ struct TcfKeyStore {
             }
             written.insert(key)
         }
-        for key in Self.publisherRestrictionKeys where !written.contains(key) {
+        for key in Self.removedWhenAbsentKeys where !written.contains(key) {
             defaults.removeObject(forKey: key)
         }
     }
