@@ -42,7 +42,8 @@ final class TcfMessageTests: XCTestCase {
 
     func testDecisionScopeMapsToTheSheetOutcomes() {
         func scope(_ raw: String) -> TcfDecision.Scope? {
-            guard case .decision(let decision) = parse(#"{"type":"decision","keys":{},"scope":"\#(raw)"}"#) else { return nil }
+            let json = #"{"type":"decision","keys":{"IABTCF_gdprApplies":1},"scope":"\#(raw)"}"#
+            guard case .decision(let decision) = parse(json) else { return nil }
             return decision.scope
         }
         XCTAssertEqual(scope("all"), .acceptAll)
@@ -56,10 +57,14 @@ final class TcfMessageTests: XCTestCase {
         XCTAssertEqual(code, TcfError.invalidDecision)
     }
 
+    func testDecisionWithEmptyKeysIsAnError() {
+        guard case .error(let code) = parse(#"{"type":"decision","keys":{},"scope":"all"}"#) else { return XCTFail("invalid decision") }
+        XCTAssertEqual(code, TcfError.invalidDecision)
+    }
+
     func testDecisionToleratesMissingStoredAndConsent() {
-        guard case .decision(let decision) = parse(#"{"type":"decision","keys":{},"consent":{"analytics":"yes"}}"#) else {
-            return XCTFail("decision")
-        }
+        let json = #"{"type":"decision","keys":{"IABTCF_gdprApplies":1},"consent":{"analytics":"yes"}}"#
+        guard case .decision(let decision) = parse(json) else { return XCTFail("decision") }
         XCTAssertNil(decision.stored)
         XCTAssertEqual(decision.consent, [:])
     }
@@ -140,12 +145,12 @@ final class TcfMessageTests: XCTestCase {
     }
 
     func testDecisionReadsWhetherItWasRecorded() throws {
-        let json = #"{"type":"decision","keys":{},"recorded":false,"recordStatus":429}"#
+        let json = #"{"type":"decision","keys":{"IABTCF_gdprApplies":1},"recorded":false,"recordStatus":429}"#
         guard case .decision(let decision)? = TcfPageMessage(json: json)?.message else { return XCTFail("not a decision") }
         XCTAssertFalse(decision.recorded)
         XCTAssertEqual(decision.recordStatus, 429)
 
-        guard case .decision(let older)? = TcfPageMessage(json: #"{"type":"decision","keys":{}}"#)?.message else {
+        guard case .decision(let older)? = TcfPageMessage(json: #"{"type":"decision","keys":{"IABTCF_gdprApplies":1}}"#)?.message else {
             return XCTFail("not a decision")
         }
         XCTAssertTrue(older.recorded)
