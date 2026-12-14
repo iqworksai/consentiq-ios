@@ -72,9 +72,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 27.2
+      - name: Select Xcode
         run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app
+          sudo xcode-select -s /Applications/Xcode.app
           xcodebuild -version
 
       - name: Pick or create an Apple TV simulator
@@ -82,15 +82,17 @@ jobs:
         run: |
           pick() {
             xcrun simctl list devices available -j \
-              | jq -r '[.devices | to_entries[] | select(.key | contains("tvOS-27-2")) | .value[] | select(.isAvailable)][0].udid'
+              | jq -r '[.devices | to_entries[] | select(.key | contains("tvOS")) | .value[] | select(.isAvailable)][0].udid'
           }
           UDID=$(pick)
           if [ -z "$UDID" ] || [ "$UDID" = "null" ]; then
-            if ! xcrun simctl list runtimes | grep -q "tvOS 27.2"; then
+            RUNTIME=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "tvOS" and .isAvailable)] | last | .identifier // empty')
+            if [ -z "$RUNTIME" ]; then
               xcodebuild -downloadPlatform tvOS
+              RUNTIME=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "tvOS" and .isAvailable)] | last | .identifier')
             fi
-            UDID=$(xcrun simctl create "CI Apple TV" com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-3rd-generation-1080p \
-              com.apple.CoreSimulator.SimRuntime.tvOS-27-2)
+            DEVICE=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.productFamily == "Apple TV")] | last | .identifier')
+            UDID=$(xcrun simctl create "CI Apple TV" "$DEVICE" "$RUNTIME")
           fi
           echo "Using $UDID"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
