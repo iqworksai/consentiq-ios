@@ -128,7 +128,7 @@ final class NativeTcfPageTests: TcfSDKTestCase {
         let consent = try XCTUnwrap(encode["consent"] as? [String: Bool])
         XCTAssertEqual(consent["necessary"], true)
         XCTAssertEqual(consent["analytics"], true)
-        XCTAssertEqual(consent["marketing"], false)
+        XCTAssertEqual(Set(consent.keys), ["necessary", "analytics"], "a first prompt sends the screen's categories only")
         XCTAssertEqual(events, ["open", "save", "change:true"])
     }
 
@@ -166,6 +166,49 @@ final class NativeTcfPageTests: TcfSDKTestCase {
         XCTAssertEqual(screenBodies.count, 2)
         XCTAssertEqual(consentPosts.count, 1)
         XCTAssertEqual(standard.string(forKey: "IABTCF_TCString"), "CQ-native")
+    }
+
+    func testAChangedListThatReadsDifferentlyIsShownAgainBeforeAnyRetry() async throws {
+        let changed = NativeTcfFixtures.showJSON(vendorListVersion: 102)
+            .replacingOccurrences(of: #""id": 1, "name": "Example Exchange""#, with: #""id": 31, "name": "Example Exchange""#)
+        StubURLProtocol.stubSequence("POST", NativeTcfFixtures.screenPath, [
+            StubResponse(json: NativeTcfFixtures.showJSON(vendorListVersion: 101)),
+            StubResponse(json: changed),
+        ])
+        StubURLProtocol.stubSequence("POST", NativeTcfFixtures.encodePath, [
+            StubResponse(status: 409, json: NativeTcfFixtures.staleListJSON),
+            StubResponse(json: NativeTcfFixtures.encodeJSON()),
+        ])
+        let sdk = makeNativeSDK()
+        let model = try await shownModel(sdk)
+
+        model.acceptAll()
+        await waitUntil { model.screen.vendorListVersion == 102 }
+
+        XCTAssertEqual(encodeBodies.count, 1, "nothing is encoded the viewer has not seen")
+        XCTAssertFalse(model.isDeciding)
+        XCTAssertEqual(model.layer, .first)
+        XCTAssertTrue(consentPosts.isEmpty)
+
+        model.acceptAll()
+        await sdk.tcfTask?.value
+        XCTAssertEqual(encodeBodies.map { $0["vendorListVersion"] as? Int }, [101, 102])
+        XCTAssertEqual(standard.string(forKey: "IABTCF_TCString"), "CQ-native")
+    }
+
+    func testMenuOnAFirstPromptsFirstLayerClosesItAndRecordsNothing() async throws {
+        let sdk = makeNativeSDK()
+        let model = try await shownModel(sdk)
+
+        model.exit()
+        await sdk.tcfTask?.value
+
+        XCTAssertEqual(events, ["open", "close"])
+        XCTAssertTrue(encodeBodies.isEmpty)
+        XCTAssertTrue(consentPosts.isEmpty)
+        XCTAssertNil(standard.string(forKey: "IABTCF_TCString"))
+        XCTAssertNil(standard.object(forKey: "IABTCF_gdprApplies"))
+        XCTAssertNil(storage.loadTcfStored(), "the next launch asks again")
     }
 
     func testAListStillStaleAfterOneRetryFallsBackToTheSheet() async throws {

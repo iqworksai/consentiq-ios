@@ -87,6 +87,11 @@ actor AppAttestor {
 
     nonisolated var isSupported: Bool { service.isSupported }
 
+    /// A registered key this launch can sign with; never starts a registration.
+    var hasUsableKey: Bool {
+        service.isSupported && !gaveUpThisLaunch && defaults.string(forKey: storageKey) != nil
+    }
+
     func attestedRequestWasAccepted() {
         challengedInARow = 0
     }

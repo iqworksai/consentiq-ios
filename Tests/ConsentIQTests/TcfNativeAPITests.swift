@@ -135,6 +135,35 @@ final class TcfNativeAPITests: XCTestCase {
         XCTAssertEqual(fast, 2)
     }
 
+    func testCancellingTheCallerCancelsTheBoundWork() async {
+        let cancelled = Flag()
+        let caller = Task {
+            await withBound(5_000_000_000) { () -> Int in
+                do {
+                    try await Task.sleep(nanoseconds: 5_000_000_000)
+                } catch {
+                    cancelled.set()
+                }
+                return 1
+            }
+        }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        caller.cancel()
+        let result = await caller.value
+        XCTAssertNil(result)
+        let deadline = Date().addingTimeInterval(2)
+        while !cancelled.value, Date() < deadline { try? await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(cancelled.value, "the request under the bound is cancelled with its caller")
+    }
+
+    func testErrorsCompareByStatusAndMessageAlone() {
+        XCTAssertEqual(
+            ConsentIQAPIError(statusCode: 403, message: "No", errorCode: "FORBIDDEN"),
+            ConsentIQAPIError(statusCode: 403, message: "No")
+        )
+        XCTAssertNotEqual(ConsentIQAPIError(statusCode: 403, message: "No"), ConsentIQAPIError(statusCode: 400, message: "No"))
+    }
+
     func testJSONValueKeepsIntegersAndStrings() throws {
         let value = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"a":1,"b":"x","c":[true,null,1.5]}"#.utf8))
         let object = try XCTUnwrap(value.foundation as? [String: Any])
@@ -248,4 +277,11 @@ final class TcfKeySizeTests: XCTestCase {
         let bytes = try PropertyListSerialization.data(fromPropertyList: written, format: .binary, options: 0).count
         XCTAssertLessThan(bytes, 64 * 1_024, "worst case is \(bytes) bytes")
     }
+}
+
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isSet = false
+    var value: Bool { lock.lock(); defer { lock.unlock() }; return isSet }
+    func set() { lock.lock(); isSet = true; lock.unlock() }
 }

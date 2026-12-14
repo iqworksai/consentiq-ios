@@ -8,7 +8,7 @@ final class NativeTcfHostingController: UIHostingController<NativeTcfScreen> {
     weak var model: NativeTcfViewModel?
 
     // UIKit dismisses a presented controller on Menu when SwiftUI does not take the press, which would
-    // let a first prompt, or one waiting on its decision, close without a choice.
+    // close the screens while a decision is still being recorded.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         if presses.contains(where: { $0.type == .menu }), let model, !model.menuIsHandled {
             return

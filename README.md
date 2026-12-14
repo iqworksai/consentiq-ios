@@ -260,9 +260,10 @@ writes the same `IABTCF_*` keys. The layers match the web and mobile screens:
 - Legitimate interest, with Object to all.
 
 The focus engine moves through every block of text, so long text scrolls with the remote. The Menu
-button goes back one layer. On a first prompt Menu does nothing on the first layer, since the viewer
-has to choose; a screen reopened with `showPrivacyChoices()` reads Withdraw all consent in place of
-Reject all and closes with Menu. A privacy policy or legitimate interest link is shown as a code to
+button goes back one layer, and on the bottom layer closes the screens. A first prompt closed with
+Menu records nothing and writes no TC string: like the consent sheet dismissed on Apple TV, it is
+shown again on the next launch and reports `onClose`. A screen reopened with `showPrivacyChoices()`
+reads Withdraw all consent in place of Reject all. While a decision is being recorded Menu is ignored. A privacy policy or legitimate interest link is shown as a code to
 scan with a phone, beside its address.
 
 If the screens cannot load, or a decision cannot be encoded, the SDK calls `onError` with a
@@ -286,9 +287,10 @@ content before your property is set up.
 
 ## Limitations
 
-**Captcha.** If "Require CAPTCHA" is turned on for the property, a submission App Attest proves comes
-from your app goes without a captcha first, and a captcha is solved only if ConsentIQ refuses it;
-then the submission is sent once more. Where App Attest is unavailable the SDK runs Cloudflare
+**Captcha.** If "Require CAPTCHA" is turned on for the property and ConsentIQ can verify your app's
+App Attest proof (the property has your Team ID and bundle ID), a submission from an install with a
+registered key goes with its proof and no captcha first; a captcha is solved only if ConsentIQ refuses
+it, then the submission is sent once more. Otherwise the SDK runs Cloudflare
 Turnstile before each submission, in a web view that loads from consent.iqworks.ai and
 challenges.cloudflare.com. ConsentIQ may also ask for a captcha on any property when a submission
 looks automated; the SDK then solves one and sends the submission once more. The check runs

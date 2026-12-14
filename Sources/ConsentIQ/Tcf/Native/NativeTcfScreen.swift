@@ -34,7 +34,7 @@ enum TcfFocus: Hashable {
 }
 
 /// The native TCF layers for the Apple TV remote. Every block of text can take focus, so the focus
-/// engine scrolls through long text; Menu goes back a layer, and closes only a re-opened screen.
+/// engine scrolls through long text; Menu goes back a layer, and on the bottom layer closes the screens.
 struct NativeTcfScreen: View {
     @ObservedObject var model: NativeTcfViewModel
     let banner: BannerConfig?

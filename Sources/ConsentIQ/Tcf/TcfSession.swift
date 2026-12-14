@@ -25,6 +25,8 @@ struct TcfPageContext {
     var languages: [String] = []
     var banner: BannerConfig?
     var logger = ConsentIQLogger()
+    /// The property's `captchaProofAccepted`: an app proof stands in for its captcha.
+    var captchaProofAccepted = false
 }
 
 typealias TcfPageFactory = @MainActor @Sendable (_ context: TcfPageContext) -> (any TcfPageHosting)?

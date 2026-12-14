@@ -35,7 +35,7 @@ final class NativeTcfViewModel: ObservableObject {
         case unavailable
     }
 
-    let screen: TcfScreenModel
+    @Published private(set) var screen: TcfScreenModel
     let reopen: Bool
     @Published private(set) var stack: [Layer]
     @Published private(set) var choices: TcfChoices
@@ -53,7 +53,8 @@ final class NativeTcfViewModel: ObservableObject {
         // A re-opened screen starts on the detail layer, as the hosted page does.
         stack = [reopen ? .purposes : .first]
         choices = screen.initialChoices
-        var initial = screen.initialConsent.merging(consent) { _, current in current }
+        // The app's saved categories apply only on reopen, as on the server; a first prompt starts from its defaults.
+        var initial = reopen ? screen.initialConsent.merging(consent) { _, current in current } : screen.initialConsent
         for category in screen.categories where category.isRequired {
             initial[category.code] = true
         }
@@ -99,19 +100,19 @@ final class NativeTcfViewModel: ObservableObject {
         return true
     }
 
-    /// The remote's Menu button: back one layer; on the bottom layer it closes only a re-opened screen.
-    /// A first prompt cannot be dismissed without a choice.
+    /// The remote's Menu button: back one layer; on the bottom layer it closes the screens. A first
+    /// prompt closed this way records nothing and is asked again on the next launch.
     func exit() {
         guard !isDeciding else { return }
         if back() { return }
-        if reopen { close() }
+        close()
     }
 
-    /// Whether the Menu button has anything to do: nothing while deciding or on a first prompt's first layer.
-    var menuIsHandled: Bool { !isDeciding && (canGoBack || reopen) }
+    /// Menu is swallowed only while a decision is being recorded.
+    var menuIsHandled: Bool { !isDeciding }
 
     func close() {
-        guard reopen, !isDeciding else { return }
+        guard !isDeciding else { return }
         onClose?()
     }
 
@@ -128,6 +129,25 @@ final class NativeTcfViewModel: ObservableObject {
     }
 
     func decisionFailed() {
+        isDeciding = false
+    }
+
+    /// The vendor list changed under a decision: the refreshed screen is shown from its start, keeping
+    /// the viewer's switches for what is still offered.
+    func refresh(with fresh: TcfScreenModel) {
+        func kept(_ chosen: Set<Int>, _ offered: [Int]) -> Set<Int> { chosen.intersection(offered) }
+        let vendorIds = fresh.vendors.map(\.id)
+        choices = TcfChoices(
+            purposeConsents: kept(choices.purposeConsents, fresh.purposes.map(\.id)),
+            purposeLegInts: kept(choices.purposeLegInts, fresh.legIntPurposes),
+            specialFeatureOptins: kept(choices.specialFeatureOptins, fresh.specialFeatures.map(\.id)),
+            vendorConsents: kept(choices.vendorConsents, vendorIds),
+            vendorLegInts: kept(choices.vendorLegInts, fresh.legIntVendors),
+            atpConsents: kept(choices.atpConsents, fresh.atps.map(\.id))
+        )
+        screen = fresh
+        stack = [reopen ? .purposes : .first]
+        storage = [:]
         isDeciding = false
     }
 

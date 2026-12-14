@@ -11,7 +11,7 @@ final class NativeTcfViewModelTests: XCTestCase {
         NativeTcfViewModel(screen: try NativeTcfFixtures.screen(json), reopen: reopen, consent: consent)
     }
 
-    func testAFirstPromptOpensOnTheFirstLayerAndMenuThereChangesNothing() throws {
+    func testAFirstPromptOpensOnTheFirstLayerAndMenuThereClosesIt() throws {
         let model = try model()
         var closed = 0
         model.onClose = { closed += 1 }
@@ -19,11 +19,12 @@ final class NativeTcfViewModelTests: XCTestCase {
         XCTAssertEqual(model.layer, .first)
         XCTAssertEqual(model.title, "We value your privacy")
         XCTAssertEqual(model.rejectLabel, "Reject all")
+        model.open(.purposes)
         model.exit()
-        model.close()
+        XCTAssertEqual(closed, 0, "Menu inside the screens goes back first")
+        model.exit()
 
-        XCTAssertEqual(model.layer, .first)
-        XCTAssertEqual(closed, 0, "a first prompt cannot be dismissed without a choice")
+        XCTAssertEqual(closed, 1)
     }
 
     func testMenuGoesBackOneLayerAtATime() throws {
@@ -88,7 +89,7 @@ final class NativeTcfViewModelTests: XCTestCase {
     }
 
     func testRequiredCategoriesStayOnAndTheAppsConsentWins() throws {
-        let model = try model(consent: ["necessary": true, "analytics": true])
+        let model = try model(reopen: true, consent: ["necessary": true, "analytics": true])
 
         XCTAssertTrue(model.isOn(.category("necessary")))
         XCTAssertTrue(model.isOn(.category("analytics")), "the SDK's current choice wins over the server's default")
@@ -167,10 +168,37 @@ final class NativeTcfViewModelTests: XCTestCase {
         XCTAssertFalse(model.menuIsHandled)
     }
 
-    func testMenuIsHandledOnlyWhereItHasSomethingToDo() throws {
+    func testMenuIsSwallowedOnlyWhileDeciding() throws {
         let model = try model()
-        XCTAssertFalse(model.menuIsHandled, "a first prompt's first layer keeps Menu from closing it")
-        model.open(.purposes)
+        model.onDecide = { _, _ in }
         XCTAssertTrue(model.menuIsHandled)
+        model.acceptAll()
+        XCTAssertFalse(model.menuIsHandled)
+    }
+
+    func testTheAppsSavedCategoriesApplyOnlyOnReopen() throws {
+        let first = try model(consent: ["necessary": true, "analytics": true])
+        XCTAssertFalse(first.isOn(.category("analytics")), "a first prompt starts from the server's defaults")
+        let reopened = try model(reopen: true, consent: ["necessary": true, "analytics": true])
+        XCTAssertTrue(reopened.isOn(.category("analytics")))
+    }
+
+    func testARefreshedScreenStartsOverAndKeepsOnlyWhatIsStillOffered() throws {
+        let initial = #"{"purposeConsents":[1,2],"purposeLegInts":[7],"specialFeatureOptins":[],"#
+            + #""vendorConsents":[755,1],"vendorLegInts":[],"atpConsents":[89]}"#
+        let model = try model(json: NativeTcfFixtures.showJSON(initialChoices: initial))
+        model.onDecide = { _, _ in }
+        model.open(.vendors)
+        model.save()
+
+        let fresh = try NativeTcfFixtures.screen(NativeTcfFixtures.showJSON(vendorListVersion: 102)
+            .replacingOccurrences(of: #""id": 1, "name": "Example Exchange""#, with: #""id": 31, "name": "Example Exchange""#))
+        model.refresh(with: fresh)
+
+        XCTAssertFalse(model.isDeciding)
+        XCTAssertEqual(model.layer, .first)
+        XCTAssertEqual(model.screen.vendorListVersion, 102)
+        XCTAssertEqual(model.choices.vendorConsents, [755], "a vendor the new list lacks is dropped")
+        XCTAssertEqual(model.choices.purposeConsents, [1, 2])
     }
 }

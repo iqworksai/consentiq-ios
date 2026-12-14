@@ -288,6 +288,8 @@ public struct PropertyConfig: Decodable, Sendable {
     public var formConsentSources: [FormConsentSource]
     public var privacyNoticeUrl: String?
     public var requireCaptcha: Bool
+    /// Require CAPTCHA is on and the property can verify an app proof, which then stands in for the captcha.
+    public var captchaProofAccepted: Bool
     public var turnstileSiteKey: String?
     public var autoBlock: Bool
     public var tcf: TcfSettings?
@@ -297,7 +299,7 @@ public struct PropertyConfig: Decodable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case property, banner, categories, marketingChannels, geoRules, resolvedRegulation
-        case privacyNotices, formConsentSources, privacyNoticeUrl, requireCaptcha, turnstileSiteKey
+        case privacyNotices, formConsentSources, privacyNoticeUrl, requireCaptcha, captchaProofAccepted, turnstileSiteKey
         case autoBlock, tcf, translations, labels, rtl
     }
 
@@ -313,6 +315,7 @@ public struct PropertyConfig: Decodable, Sendable {
         formConsentSources = try container.decodeIfPresent([FormConsentSource].self, forKey: .formConsentSources) ?? []
         privacyNoticeUrl = try container.decodeIfPresent(String.self, forKey: .privacyNoticeUrl)
         requireCaptcha = try container.decodeIfPresent(Bool.self, forKey: .requireCaptcha) ?? false
+        captchaProofAccepted = (try? container.decodeIfPresent(Bool.self, forKey: .captchaProofAccepted)) ?? false
         turnstileSiteKey = try container.decodeIfPresent(String.self, forKey: .turnstileSiteKey)
         autoBlock = try container.decodeIfPresent(Bool.self, forKey: .autoBlock) ?? false
         tcf = try? container.decodeIfPresent(TcfSettings.self, forKey: .tcf)

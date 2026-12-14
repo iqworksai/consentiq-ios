@@ -24,6 +24,7 @@ final class NativeTcfPage: TcfPageHosting {
     private let client: ConsentIQAPIClient
     private let languages: [String]
     private let logger: ConsentIQLogger
+    private let captchaProofAccepted: Bool
     private weak var presenter: AnyObject?
     private let screenPresenter: NativeTcfPresenting?
     private var options: TcfStartOptions?
@@ -37,6 +38,7 @@ final class NativeTcfPage: TcfPageHosting {
         self.client = client
         languages = context.languages
         logger = context.logger
+        captchaProofAccepted = context.captchaProofAccepted
         presenter = context.presenter
         self.screenPresenter = screenPresenter
     }
@@ -134,6 +136,9 @@ final class NativeTcfPage: TcfPageHosting {
                     recorded: record.recorded,
                     recordStatus: record.status
                 )))
+            } catch let stale as StaleScreen {
+                guard !Task.isCancelled else { return }
+                model.refresh(with: stale.screen)
             } catch {
                 guard !Task.isCancelled else { return }
                 logger.error("TCF decision could not be encoded: \(error.localizedDescription)")
@@ -166,6 +171,8 @@ final class NativeTcfPage: TcfPageHosting {
         } catch let error as ConsentIQAPIError where Self.isCode(error, Self.staleList) {
             logger.debug("TCF vendor list changed; fetching it again")
             guard case .show(let fresh) = try await fetchScreen(options) else { throw error }
+            // The viewer chose from what was shown; a list that now reads differently is shown again.
+            guard fresh.describesSameChoices(as: model.screen) else { throw StaleScreen(screen: fresh) }
             return try await client.tcfEncode(request(version: fresh.vendorListVersion))
         }
     }
@@ -192,9 +199,13 @@ final class NativeTcfPage: TcfPageHosting {
             context: ConsentSubmissionContext.current
         )
         let client = client
+        let proofFirst = await client.sendsProofFirst(accepted: captchaProofAccepted)
+        // The bound cancels the submit's URLSession task. A request already sent may still be recorded
+        // after it; the SDK has then dropped the decision as unrecorded and asks again next launch, and
+        // the newer answer replaces that record.
         let outcome = await withBound(recordTimeoutNanoseconds) { () -> RecordOutcome in
             do {
-                _ = try await client.submitConsent(submission)
+                _ = try await client.submitConsent(submission, proofFirst: proofFirst)
                 return RecordOutcome(status: nil, failure: nil)
             } catch let error as ConsentIQAPIError {
                 return RecordOutcome(
@@ -212,6 +223,10 @@ final class NativeTcfPage: TcfPageHosting {
             return (false, outcome.status)
         }
         return (true, nil)
+    }
+
+    private struct StaleScreen: Error {
+        let screen: TcfScreenModel
     }
 
     private struct RecordOutcome: Sendable {
@@ -238,15 +253,39 @@ final class NativeTcfPage: TcfPageHosting {
 /// work is cancelled and its late result dropped.
 func withBound<T: Sendable>(_ nanoseconds: UInt64, _ work: @escaping @Sendable () async -> T) async -> T? {
     let gate = BoundGate<T>()
-    return await withCheckedContinuation { continuation in
-        gate.set(continuation)
-        let worker = Task {
-            gate.finish(await work())
+    let worker = WorkerBox()
+    return await withTaskCancellationHandler {
+        await withCheckedContinuation { continuation in
+            gate.set(continuation)
+            let task = Task { _ = gate.finish(await work()) }
+            worker.set(task)
+            Task {
+                try? await Task.sleep(nanoseconds: nanoseconds)
+                if gate.finish(nil) { task.cancel() }
+            }
         }
-        Task {
-            try? await Task.sleep(nanoseconds: nanoseconds)
-            if gate.finish(nil) { worker.cancel() }
-        }
+    } onCancel: {
+        // The caller gave up (the decision's deadline): the submit's request is cancelled with it.
+        worker.cancel()
+        gate.finish(nil)
+    }
+}
+
+private final class WorkerBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: Task<Void, Never>?
+    private var cancelled = false
+
+    func set(_ task: Task<Void, Never>) {
+        lock.lock(); defer { lock.unlock() }
+        self.task = task
+        if cancelled { task.cancel() }
+    }
+
+    func cancel() {
+        lock.lock(); defer { lock.unlock() }
+        cancelled = true
+        task?.cancel()
     }
 }
 

@@ -25,5 +25,6 @@ real one, and the CMP ID is a placeholder too.
 
 The UI tests launch the app in demo mode and drive it with `XCUIRemote`: the first layer and its
 footer, every detail layer, a vendor's details and privacy policy code, Google ad partners,
-legitimate interest with Object to all, Save, Accept all and Reject all, and a reopened screen
-closed with Menu. Each layer is kept as a screenshot in the test results.
+legitimate interest with Object to all, Save, Accept all and Reject all, a reopened screen closed
+with Menu, and a first prompt closed with Menu that asks again on the next launch. Each layer is kept
+as a screenshot in the test results.

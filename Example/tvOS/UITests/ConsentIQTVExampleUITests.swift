@@ -63,9 +63,6 @@ final class ConsentIQTVExampleUITests: XCTestCase {
     func testFirstLayerToRejectAll() {
         resetToFirstPrompt()
         snapshot("01-first-layer")
-        // Menu on a first prompt must not dismiss it without a choice.
-        remote.press(.menu)
-        title(is: "We value your privacy")
 
         focus("tcf.accept", moving: .down)
         snapshot("02-first-layer-footer")
@@ -75,6 +72,27 @@ final class ConsentIQTVExampleUITests: XCTestCase {
         XCTAssertTrue(element("example.privacyChoices").waitForExistence(timeout: 10))
         XCTAssertTrue(keyLine("IABTCF_TCString = DEMO-NONE").waitForExistence(timeout: 5))
         snapshot("03-keys-after-reject")
+    }
+
+    func testMenuClosesAFirstPromptWhichAsksAgainNextLaunch() {
+        resetToFirstPrompt()
+        focus("tcf.accept", moving: .down)
+        focus("tcf.customize", moving: .right)
+        remote.press(.select)
+        title(is: "Manage your choices")
+        // Inside the screens Menu goes back a layer first.
+        remote.press(.menu)
+        title(is: "We value your privacy")
+
+        remote.press(.menu)
+        XCTAssertTrue(element("example.privacyChoices").waitForExistence(timeout: 5))
+        XCTAssertFalse(element("tcf.title").exists)
+        XCTAssertFalse(keyLine("IABTCF_TCString").exists, "nothing was decided, so no TC string")
+        snapshot("17-first-prompt-closed-with-menu")
+
+        app.terminate()
+        app.launch()
+        title(is: "We value your privacy")
     }
 
     func testEveryLayerThenSave() {

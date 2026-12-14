@@ -79,7 +79,8 @@ extension ConsentIQ {
             apiClient: apiClient,
             languages: tcfLanguages(configuration),
             banner: config?.banner,
-            logger: logger
+            logger: logger,
+            captchaProofAccepted: config?.captchaProofAccepted == true
         )
         guard let page = tcfPageFactory(context) else {
             fallBackFromTcf(TcfError(code: TcfError.unavailable), reopen: reopen, fallback: fallback)

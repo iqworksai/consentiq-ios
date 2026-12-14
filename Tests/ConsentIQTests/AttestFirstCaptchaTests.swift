@@ -1,8 +1,9 @@
 import XCTest
 @testable import ConsentIQ
 
-/// Where App Attest can prove the app, the submit goes with the proof first and a captcha is solved
-/// only if the server still refuses it; without a captcha provider (tvOS) that refusal is final.
+/// Where the property accepts an app proof for its captcha (`captchaProofAccepted`) and this install has
+/// a registered App Attest key, the submit goes with the proof first and a captcha is solved only if the
+/// server still refuses it; without a captcha provider (tvOS) that refusal is final.
 @MainActor
 final class AttestFirstCaptchaTests: XCTestCase {
     private var suiteName: String!
@@ -15,18 +16,23 @@ final class AttestFirstCaptchaTests: XCTestCase {
 
     private static let captchaFailedJSON =
         #"{"status":400,"success":false,"error":"Captcha verification failed. Please try again.","errorCode":"CAPTCHA_FAILED"}"#
+    private static let proofConfigJSON = Fixtures.captchaConfigJSON
+        .replacingOccurrences(of: #""requireCaptcha": true,"#, with: #""requireCaptcha": true, "captchaProofAccepted": true,"#)
+    private let keyStorageKey = "consentiq_app_attest_key_\(Fixtures.apiURL.absoluteString)|\(Fixtures.propertyKey)"
+
     private static let captchaRequiredJSON = #"{"status":428,"success":false,"error":"captcha_required","errorCode":"CAPTCHA_REQUIRED"}"#
 
     override func setUp() {
         super.setUp()
         StubURLProtocol.reset()
         StubURLProtocol.stubFallback(StubResponse(json: Fixtures.noConsentJSON))
-        StubURLProtocol.stub("GET", Fixtures.configPath, StubResponse(json: Fixtures.captchaConfigJSON))
+        StubURLProtocol.stub("GET", Fixtures.configPath, StubResponse(json: Self.proofConfigJSON))
         StubURLProtocol.stub("POST", Fixtures.consentPath, StubResponse(json: Fixtures.submitResultJSON))
         StubURLProtocol.stub("POST", "/api/public/app-attest/challenge", StubResponse(json: #"{"challenge":"AQID-g"}"#))
         StubURLProtocol.stub("POST", "/api/public/app-attest/register", StubResponse(status: 204, data: Data()))
         suiteName = "ai.iqworks.consentiq.attestfirst.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suiteName)
+        defaults.set("key-1", forKey: keyStorageKey)
         captcha = FakeCaptchaProvider()
         service = FakeAppAttestService()
         logLines = []
@@ -140,8 +146,31 @@ final class AttestFirstCaptchaTests: XCTestCase {
         for _ in 0..<4 { await sdk.acceptAll() }
 
         let registrations = StubURLProtocol.requests(matching: "POST", "/api/public/app-attest/register")
-        XCTAssertEqual(registrations.count, 2, "the key the server stopped accepting is replaced")
+        XCTAssertEqual(registrations.count, 1, "the key the server stopped accepting is replaced")
         XCTAssertEqual(posts.count, 4)
+    }
+
+    func testWithoutCaptchaProofAcceptedTheCaptchaIsSolvedFirstAndAKeyIsNotBlamed() async {
+        StubURLProtocol.stub("GET", Fixtures.configPath, StubResponse(json: Fixtures.captchaConfigJSON))
+        StubURLProtocol.stub("POST", Fixtures.consentPath, StubResponse(status: 400, json: Self.captchaFailedJSON))
+        let sdk = await makeSDK()
+
+        for _ in 0..<4 { await sdk.acceptAll() }
+
+        XCTAssertEqual(captcha.tokenCount, 4, "a property that cannot verify a proof gets its captcha up front")
+        XCTAssertTrue(posts.allSatisfy { $0.json?["captchaToken"] as? String == "tok" })
+        XCTAssertEqual(StubURLProtocol.requests(matching: "POST", "/api/public/app-attest/register").count, 0)
+    }
+
+    func testWithoutARegisteredKeyTheCaptchaIsSolvedFirst() async {
+        defaults.removeObject(forKey: keyStorageKey)
+        let sdk = await makeSDK()
+
+        await sdk.acceptAll()
+
+        XCTAssertEqual(captcha.tokenCount, 1)
+        XCTAssertEqual(posts.first?.json?["captchaToken"] as? String, "tok")
+        XCTAssertEqual(posts.first?.headers["X-ConsentIQ-Attest-Key"], "key-1", "the key registers on that submit")
     }
 
     func testWhereAppAttestIsUnsupportedTheCaptchaIsStillSolvedFirst() async {

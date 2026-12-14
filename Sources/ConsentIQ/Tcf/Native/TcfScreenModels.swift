@@ -249,6 +249,15 @@ struct TcfScreenModel: Decodable, Equatable, Sendable {
     }
 }
 
+extension TcfScreenModel {
+    /// The same vendors, purposes, features and providers, whatever the vendor list's version.
+    func describesSameChoices(as other: TcfScreenModel) -> Bool {
+        vendors == other.vendors && purposes == other.purposes && legIntPurposeItems == other.legIntPurposeItems
+            && specialFeatures == other.specialFeatures && specialPurposes == other.specialPurposes
+            && features == other.features && atps == other.atps && categories == other.categories
+    }
+}
+
 /// The `/screen` answer: the stored decision stands, or the screens to show.
 enum TcfScreenResponse: Decodable, Equatable, Sendable {
     case current

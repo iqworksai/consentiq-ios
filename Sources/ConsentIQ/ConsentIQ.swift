@@ -381,9 +381,10 @@ public final class ConsentIQ: ObservableObject {
             generation: generation
         )
         let captchaToken: String?
+        // Where the property accepts a proof for its captcha and this install has one, the captcha waits for a refusal.
+        let proofFirst = await apiClient.sendsProofFirst(config)
         do {
-            // A proven app is exempt from Require CAPTCHA, so the captcha waits for a refusal.
-            captchaToken = apiClient.canAttest ? nil : try await self.captchaToken()
+            captchaToken = proofFirst ? nil : try await self.captchaToken()
         } catch {
             logger.debug("Captcha token unavailable: \(error)")
             logger.warning(ConsentIQLogger.captchaFailedWarning)
@@ -405,7 +406,7 @@ public final class ConsentIQ: ObservableObject {
                     identityToken: identityToken,
                     subjectSource: subjectSource,
                     context: deviceContext
-                ))
+                ), proofFirst: proofFirst && token == nil)
             }
             guard generation == resetGeneration else { return }
             storage.clearPendingDecision()
