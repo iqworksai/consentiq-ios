@@ -123,7 +123,7 @@ final class WebViewCaptchaProvider: NSObject, CaptchaTokenProviding, ScriptMessa
 
     // A detached web view may be throttled, so it rides invisibly in the key window.
     private func attachIfNeeded(_ webView: WKWebView) {
-        guard webView.window == nil, let window = HostedPage.keyWindow() else { return }
+        guard webView.window == nil, let window = Presentation.keyWindow() else { return }
         window.addSubview(webView)
     }
 
@@ -168,7 +168,7 @@ final class WebViewCaptchaProvider: NSObject, CaptchaTokenProviding, ScriptMessa
 
     // Shows the challenge over the app with a Cancel button, for a visitor Cloudflare wants to click.
     private func reveal(_ id: Int) {
-        guard pending?.id == id, overlay == nil, let webView, let window = HostedPage.keyWindow() else { return }
+        guard pending?.id == id, overlay == nil, let webView, let window = Presentation.keyWindow() else { return }
         scheduleTimeout(id, after: Self.interactionTimeoutNanoseconds)
 
         let overlay = UIView(frame: window.bounds)

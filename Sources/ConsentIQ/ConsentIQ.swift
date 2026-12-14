@@ -44,7 +44,7 @@ public final class ConsentIQ: ObservableObject {
     var now: () -> Date = Date.init
 
     private let sessionConfiguration: URLSessionConfiguration
-    private var apiClient: ConsentIQAPIClient?
+    var apiClient: ConsentIQAPIClient?
     private var captchaProvider: (any CaptchaTokenProviding)?
     private var hasWarnedAboutCaptcha = false
     // Bumped by resetConsent, so a submit that started before a reset cannot store its 429 after it.
@@ -68,7 +68,7 @@ public final class ConsentIQ: ObservableObject {
         urlSessionConfiguration: URLSessionConfiguration,
         captchaProviderFactory: @escaping CaptchaProviderFactory,
         appAttestorFactory: @escaping AppAttestorFactory = defaultAppAttestorFactory,
-        tcfPageFactory: @escaping TcfPageFactory = { makeDefaultTcfPage(pageURL: $0, presenter: $1) }
+        tcfPageFactory: @escaping TcfPageFactory = { makeDefaultTcfPage($0) }
     ) {
         self.storage = storage
         self.sessionConfiguration = urlSessionConfiguration
@@ -382,7 +382,8 @@ public final class ConsentIQ: ObservableObject {
         )
         let captchaToken: String?
         do {
-            captchaToken = try await self.captchaToken()
+            // A proven app is exempt from Require CAPTCHA, so the captcha waits for a refusal.
+            captchaToken = apiClient.canAttest ? nil : try await self.captchaToken()
         } catch {
             logger.debug("Captcha token unavailable: \(error)")
             logger.warning(ConsentIQLogger.captchaFailedWarning)
@@ -391,6 +392,7 @@ public final class ConsentIQ: ObservableObject {
         }
         let identityToken = identityTokenForSubject
         let subjectSource = subjectSource
+        let deviceContext = ConsentSubmissionContext.current
         do {
             _ = try await submitAnsweringChallenge(firstToken: captchaToken, provider: challengeProvider) { token in
                 try await apiClient.submitConsent(ConsentSubmission(
@@ -401,7 +403,8 @@ public final class ConsentIQ: ObservableObject {
                     consentMethod: .sdk,
                     captchaToken: token,
                     identityToken: identityToken,
-                    subjectSource: subjectSource
+                    subjectSource: subjectSource,
+                    context: deviceContext
                 ))
             }
             guard generation == resetGeneration else { return }
@@ -413,7 +416,11 @@ public final class ConsentIQ: ObservableObject {
             logger.warning(ConsentIQLogger.captchaFailedWarning)
             settleFailure(error, status: nil, decision: decision)
         } catch let error as ConsentIQAPIError {
-            logger.error("Failed to submit consent: \(error.localizedDescription)")
+            if error.isCaptchaRefusal, challengeProvider() == nil {
+                logger.error(ConsentIQLogger.captchaUnavailableRefusal)
+            } else {
+                logger.error("Failed to submit consent: \(error.localizedDescription)")
+            }
             settleFailure(error, status: error.statusCode, decision: decision)
         } catch {
             logger.error("Failed to submit consent: \(error.localizedDescription)")
@@ -494,7 +501,8 @@ public final class ConsentIQ: ObservableObject {
                 consentMethod: .sdk,
                 identityToken: identityTokenForSubject,
                 subjectSource: subjectSource,
-                noticeVersion: pending.noticeVersion
+                noticeVersion: pending.noticeVersion,
+                context: ConsentSubmissionContext.current
             ))
         } catch let error as ConsentIQAPIError {
             logger.debug("Pending consent not recorded: \(error.localizedDescription)")

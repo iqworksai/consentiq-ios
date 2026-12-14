@@ -84,7 +84,11 @@ final class SheetUITests: XCTestCase {
         XCTAssertTrue(sdk.isSheetVisible)
         XCTAssertEqual(opened, 1)
         XCTAssertTrue(root.presentedViewController is ConsentSheetViewController)
+        #if os(tvOS)
+        XCTAssertEqual(root.presentedViewController?.modalPresentationStyle, .fullScreen)
+        #else
         XCTAssertEqual(root.presentedViewController?.modalPresentationStyle, .pageSheet)
+        #endif
     }
 
     func testInteractiveDismissReportsOnClose() async throws {

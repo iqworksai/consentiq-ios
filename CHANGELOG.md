@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- Apple TV: the package builds for tvOS 17.0 and later (`Package.swift` and the podspec). The consent
+  sheet is full-screen on tvOS and shows its notice link as a code to scan, and App Attest signs
+  submissions on tvOS as on iOS.
+- On tvOS, where there is no web view, the IAB TCF screens are native SwiftUI for the Siri Remote:
+  the first layer, purposes with the app's own categories, partners with vendor details and Google
+  ad partners, and legitimate interest with Object to all. Their content comes from ConsentIQ's
+  `POST /api/public/tcf/{key}/screen` and the TC string from `POST /api/public/tcf/{key}/encode`;
+  the decision is recorded with the usual consent submission and writes the same `IABTCF_*` keys.
+  A vendor list that changes between the two is fetched again and the choice sent once more. Menu
+  goes back a layer and closes only a reopened screen. Links are shown as QR codes.
+- `ConsentSubmission` gains optional `tcString`, `addtlConsent`, `language` and `context`
+  (`ConsentSubmissionContext`, with a `deviceType`). Every submission the SDK makes reports
+  `deviceType`: `tv` on Apple TV, `mobile` on iPhone, `tablet` on iPad, and the in-app TCF page is
+  given it as the `deviceType` start option so its own record carries it too.
+- `TcfError.decisionFailed` (`decision-failed`): the native TCF screens could not turn a choice into
+  a TC string; the SDK shows the consent sheet instead.
+- An App Attest key ConsentIQ refuses three times in a row with `400 CAPTCHA_FAILED`, as with a
+  `428`, is replaced and registered again.
+- `ConsentIQAPIError` gains `errorCode`, the server's machine-readable code such as `CAPTCHA_FAILED`.
+- Behavior change, captcha: on a property with Require CAPTCHA, a device that supports App Attest
+  now sends each submission with its App Attest proof and no captcha first, and solves a captcha
+  only when ConsentIQ refuses it (`400 CAPTCHA_FAILED` or `428 CAPTCHA_REQUIRED`), then retries
+  once. `FormConsent.submit()` does the same. Devices without App Attest still solve the captcha
+  first. Where no captcha can be shown (tvOS) such a refusal is final: the decision is dropped,
+  `onError` is called and the SDK logs why. ConsentIQ accepts an attested app submission without a
+  captcha once its server supports it; until then the first attempt is refused and the captcha
+  follows, so iPhone users see no difference beyond one extra request.
+- The warning logged when a property requires a captcha the platform cannot show now says that
+  only submissions App Attest proves can be recorded.
 - A TCF decision writes Google's Additional Consent string, `IABTCF_AddtlConsent`, to `UserDefaults.standard` when the consent page sends it. A later decision without it removes the stored value, and `resetConsent()`, expired consent and turning TCF off remove it with the other TCF decision keys.
 - A property config that cannot be fetched (offline, DNS, a server error) calls `onError` with the new `ConfigLoadError`, whose `underlying` is the `ConsentIQAPIError` or `URLError`. It was only logged before.
 - A subject id containing `/` is looked up as one path segment, as on Android and Flutter.

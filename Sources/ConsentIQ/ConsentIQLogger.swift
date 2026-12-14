@@ -3,8 +3,12 @@ import os
 
 struct ConsentIQLogger {
     static let prefix = "[ConsentIQ]"
-    static let captchaWarning = "This property requires a captcha, which mobile SDKs cannot satisfy. "
-        + "Turn off \"Require captcha\" for this property in the ConsentIQ dashboard."
+    static let captchaWarning = "This property requires a captcha, which this platform cannot show. "
+        + "Only submits App Attest proves come from this app can be recorded; otherwise turn off "
+        + "\"Require captcha\" for this property in the ConsentIQ dashboard."
+    static let captchaUnavailableRefusal = "Consent not recorded: the property requires a captcha, which "
+        + "this platform cannot show, and the submit carried no App Attest proof ConsentIQ accepted "
+        + "(unsupported device, or the app's identifiers are not set on the property)"
     static let captchaFailedWarning = "Captcha check failed; consent not submitted"
 
     private static let logger = Logger(subsystem: "ai.iqworks.consentiq", category: "sdk")

@@ -404,6 +404,14 @@ public struct ConsentSubmission: Encodable, Sendable {
     public var subjectSource: SubjectSource?
     /// The notice version a resent decision was made under; ConsentIQ refuses it once the notice changed.
     public var noticeVersion: Int?
+    /// The IAB TCF TC string the visitor's decision produced, signed into the consent record.
+    public var tcString: String?
+    /// Google's Additional Consent string, sent only beside `tcString`.
+    public var addtlConsent: String?
+    /// The language the visitor read the choices in.
+    public var language: String?
+    /// What the SDK reports about the device, such as its type.
+    public var context: ConsentSubmissionContext?
 
     public init(
         propertyKey: String,
@@ -419,7 +427,11 @@ public struct ConsentSubmission: Encodable, Sendable {
         captchaToken: String? = nil,
         identityToken: String? = nil,
         subjectSource: SubjectSource? = nil,
-        noticeVersion: Int? = nil
+        noticeVersion: Int? = nil,
+        tcString: String? = nil,
+        addtlConsent: String? = nil,
+        language: String? = nil,
+        context: ConsentSubmissionContext? = nil
     ) {
         self.propertyKey = propertyKey
         self.subjectId = subjectId
@@ -435,6 +447,25 @@ public struct ConsentSubmission: Encodable, Sendable {
         self.identityToken = identityToken
         self.subjectSource = subjectSource
         self.noticeVersion = noticeVersion
+        self.tcString = tcString
+        self.addtlConsent = addtlConsent
+        self.language = language
+        self.context = context
+    }
+}
+
+/// The kind of device a consent was given on, as the SDK knows it.
+public enum ConsentDeviceType: String, Encodable, Sendable {
+    case mobile
+    case tablet
+    case tv
+}
+
+public struct ConsentSubmissionContext: Encodable, Sendable, Equatable {
+    public var deviceType: ConsentDeviceType?
+
+    public init(deviceType: ConsentDeviceType? = nil) {
+        self.deviceType = deviceType
     }
 }
 

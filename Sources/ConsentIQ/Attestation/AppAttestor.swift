@@ -12,7 +12,7 @@ protocol AppAttestService: Sendable {
     func generateAssertion(_ keyId: String, clientDataHash: Data) async throws -> Data
 }
 
-#if canImport(DeviceCheck) && os(iOS)
+#if canImport(DeviceCheck) && (os(iOS) || os(tvOS))
 struct DeviceCheckAppAttestService: AppAttestService {
     var isSupported: Bool { DCAppAttestService.shared.isSupported }
 
@@ -35,7 +35,7 @@ typealias AppAttestorFactory = @Sendable (ConsentIQAPIClient) -> AppAttestor?
 let defaultAppAttestorFactory: AppAttestorFactory = { AppAttestor.shared(for: $0, service: makeDefaultAppAttestService()) }
 
 func makeDefaultAppAttestService() -> (any AppAttestService)? {
-    #if canImport(DeviceCheck) && os(iOS)
+    #if canImport(DeviceCheck) && (os(iOS) || os(tvOS))
     return DeviceCheckAppAttestService()
     #else
     return nil
@@ -84,6 +84,8 @@ actor AppAttestor {
         self.register = register
         self.now = now
     }
+
+    nonisolated var isSupported: Bool { service.isSupported }
 
     func attestedRequestWasAccepted() {
         challengedInARow = 0

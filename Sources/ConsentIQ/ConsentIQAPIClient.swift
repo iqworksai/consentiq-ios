@@ -3,10 +3,13 @@ import Foundation
 public struct ConsentIQAPIError: Error, LocalizedError, Equatable, Sendable {
     public let statusCode: Int
     public let message: String
+    /// The server's machine-readable `errorCode`, such as `CAPTCHA_FAILED`, when it sent one.
+    public let errorCode: String?
 
-    public init(statusCode: Int, message: String) {
+    public init(statusCode: Int, message: String, errorCode: String? = nil) {
         self.statusCode = statusCode
         self.message = message
+        self.errorCode = errorCode
     }
 
     public var errorDescription: String? { message }
@@ -21,6 +24,9 @@ public struct ConsentIQAPIClient: Sendable {
     private let logger: ConsentIQLogger
     /// Signs each submission so ConsentIQ knows it came from this app; nil sends none.
     var attestor: AppAttestor?
+
+    /// Whether this device can prove submissions come from this app, so a captcha need only follow a refusal.
+    var canAttest: Bool { attestor?.isSupported ?? false }
 
     public init(propertyKey: String, apiURL: URL = ConsentIQAPIClient.defaultAPIURL, session: URLSession = .shared, debug: Bool = false) {
         self.init(propertyKey: propertyKey, apiURL: apiURL, session: session, logger: ConsentIQLogger(debugEnabled: debug))
@@ -65,7 +71,8 @@ public struct ConsentIQAPIClient: Sendable {
         let result: ConsentSubmissionResult
         do {
             result = try await request(path: "/api/public/consent", method: "POST", body: payload, headers: headers)
-        } catch let error as ConsentIQAPIError where error.statusCode == 428 && !headers.isEmpty {
+        } catch let error as ConsentIQAPIError where error.isCaptchaRefusal && !headers.isEmpty {
+            // A 400 CAPTCHA_FAILED on a Require CAPTCHA property means the same thing as a 428.
             // Challenged although this request carried a proof: the server may no longer know the key.
             await attestor?.attestedRequestWasChallenged()
             throw error
@@ -79,6 +86,22 @@ public struct ConsentIQAPIClient: Sendable {
 
     public func verifyConsent(consentId: String) async throws -> ConsentVerification {
         try await request(path: "/api/public/verify/\(Self.segment(consentId))")
+    }
+
+    /// The native TCF screens' content, or `.current` when the stored decision still stands.
+    func tcfScreen(_ body: TcfScreenRequest) async throws -> TcfScreenResponse {
+        try await request(path: "/api/public/tcf/\(Self.segment(propertyKey))/screen", method: "POST", body: JSONEncoder().encode(body))
+    }
+
+    /// The TC string and IABTCF_ keys for a decision. Writes nothing: the consent is recorded by `submitConsent`.
+    func tcfEncode(_ body: TcfEncodeRequest) async throws -> TcfEncodeResponse {
+        try await request(path: "/api/public/tcf/\(Self.segment(propertyKey))/encode", method: "POST", body: JSONEncoder().encode(body))
+    }
+
+    func tcfDeviceStorage(vendorId: Int) async throws -> [TcfDeviceStorage] {
+        struct Answer: Decodable { let disclosures: [TcfDeviceStorage] }
+        let answer: Answer = try await request(path: "/api/public/tcf/\(Self.segment(propertyKey))/device-storage/\(vendorId)")
+        return answer.disclosures
     }
 
     func appAttestChallenge() async throws -> Data {
@@ -111,7 +134,11 @@ public struct ConsentIQAPIClient: Sendable {
     ) async throws -> Response {
         let (data, http) = try await send(path: path, method: method, body: body, headers: headers)
         guard (200..<300).contains(http.statusCode) else {
-            throw ConsentIQAPIError(statusCode: http.statusCode, message: Self.errorMessage(from: data, status: http.statusCode))
+            throw ConsentIQAPIError(
+                statusCode: http.statusCode,
+                message: Self.errorMessage(from: data, status: http.statusCode),
+                errorCode: Self.errorCode(from: data)
+            )
         }
         return try JSONDecoder().decode(Response.self, from: data)
     }
@@ -152,6 +179,12 @@ public struct ConsentIQAPIClient: Sendable {
             throw ConsentIQAPIError(statusCode: 0, message: "Invalid API URL")
         }
         return url
+    }
+
+    static func errorCode(from data: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let code = object["errorCode"] as? String, !code.isEmpty else { return nil }
+        return code
     }
 
     static func errorMessage(from data: Data, status: Int) -> String {

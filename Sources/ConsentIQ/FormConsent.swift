@@ -146,7 +146,7 @@ public final class FormConsent: ObservableObject {
         defer { isSubmitting = false }
         let captchaToken: String?
         do {
-            captchaToken = try await self.captchaToken()
+            captchaToken = apiClient.canAttest ? nil : try await self.captchaToken()
         } catch {
             logger.debug("Captcha token unavailable: \(error)")
             logger.warning(ConsentIQLogger.captchaFailedWarning)
@@ -156,6 +156,7 @@ public final class FormConsent: ObservableObject {
         let signed = subjectSource == .site
             ? signedSubject(identityToken: identityToken, identityFor: identityFor, identifier: subjectId)
             : (subjectId: subjectId, identityToken: nil)
+        let deviceContext = ConsentSubmissionContext.current
         do {
             let response = try await submitAnsweringChallenge(firstToken: captchaToken, provider: { captchaProvider }) { token in
                 try await apiClient.submitConsent(ConsentSubmission(
@@ -166,7 +167,8 @@ public final class FormConsent: ObservableObject {
                     consentMethod: .form,
                     captchaToken: token,
                     identityToken: signed.identityToken,
-                    subjectSource: subjectSource
+                    subjectSource: subjectSource,
+                    context: deviceContext
                 ))
             }
             let result = FormConsentResult(consentId: response.consentId, proofHash: response.proofHash, consents: consents)

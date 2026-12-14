@@ -5,6 +5,7 @@ public struct ConsentSheetContent: View {
     @ObservedObject private var consentIQ: ConsentIQ
     @State private var showCategories = false
     @State private var selection: SheetSelection?
+    @State private var showNoticeCode = false
 
     public init(consentIQ: ConsentIQ = .shared) {
         self.consentIQ = consentIQ
@@ -41,9 +42,7 @@ public struct ConsentSheetContent: View {
                 }
 
                 if let noticeURL {
-                    Link(labels.viewNotice, destination: noticeURL)
-                        .font(.subheadline.weight(.medium))
-                        .tint(primary)
+                    noticeLink(labels.viewNotice, url: noticeURL, primary: primary)
                 }
 
                 if showCategories {
@@ -85,6 +84,24 @@ public struct ConsentSheetContent: View {
         }
         .environment(\.layoutDirection, config.isRTL(language) ? .rightToLeft : .leftToRight)
         .modifier(SheetPaletteModifier(palette: SheetPalette(banner: config.banner)))
+    }
+
+    @ViewBuilder
+    private func noticeLink(_ title: String, url: URL, primary: Color) -> some View {
+        #if os(tvOS)
+        // tvOS opens no browser, so the notice is offered as a code to scan with a phone.
+        Button(title) {
+            withAnimation { showNoticeCode.toggle() }
+        }
+        .tint(primary)
+        if showNoticeCode {
+            LinkCodeView(url: url, caption: nil)
+        }
+        #else
+        Link(title, destination: url)
+            .font(.subheadline.weight(.medium))
+            .tint(primary)
+        #endif
     }
 
     private func categoryList(_ config: PropertyConfig, translations: TranslationSet?, primary: Color) -> some View {
@@ -207,10 +224,14 @@ public struct ConsentSheet: ViewModifier {
 
     public func body(content: Content) -> some View {
         content.sheet(isPresented: isPresented, onDismiss: { consentIQ.dismissSheet() }) {
+            #if os(tvOS)
+            ConsentSheetContent(consentIQ: consentIQ)
+            #else
             ConsentSheetContent(consentIQ: consentIQ)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
                 .interactiveDismissDisabled(false)
+            #endif
         }
     }
 }

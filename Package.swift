@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "ConsentIQ",
-    platforms: [.iOS(.v16), .macOS(.v12)],
+    platforms: [.iOS(.v16), .macOS(.v12), .tvOS(.v17)],
     products: [
         .library(name: "ConsentIQ", targets: ["ConsentIQ"]),
     ],
