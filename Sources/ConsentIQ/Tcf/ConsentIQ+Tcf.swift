@@ -73,7 +73,16 @@ extension ConsentIQ {
     private func runTcf(_ run: Int, reopen: Bool, presenter: TcfPendingOpen, fallback: (() -> Void)?) async -> TcfRunResult {
         guard run == tcfRun, let configuration else { return .stale }
         let pageURL = TcfSession.pageURL(apiURL: configuration.apiURL, propertyKey: configuration.propertyKey)
-        guard let page = tcfPageFactory(pageURL, presenter.presenter) else {
+        let context = TcfPageContext(
+            pageURL: pageURL,
+            presenter: presenter.presenter,
+            apiClient: apiClient,
+            languages: tcfLanguages(configuration),
+            banner: config?.banner,
+            logger: logger,
+            captchaProofAccepted: config?.captchaProofAccepted == true
+        )
+        guard let page = tcfPageFactory(context) else {
             fallBackFromTcf(TcfError(code: TcfError.unavailable), reopen: reopen, fallback: fallback)
             return .failed
         }
@@ -84,7 +93,8 @@ extension ConsentIQ {
             reopen: reopen,
             token: UUID().uuidString,
             subjectSource: subjectSource,
-            identityToken: identityTokenForSubject
+            identityToken: identityTokenForSubject,
+            deviceType: ConsentDeviceType.current?.rawValue
         )
         let session = TcfSession(
             page: page,
@@ -128,6 +138,14 @@ extension ConsentIQ {
             return .stale
         }
         return result
+    }
+
+    /// The language the app chose, else the visitor's own in order, then the property's default.
+    func tcfLanguages(_ configuration: ConsentIQConfig) -> [String] {
+        var languages = configuration.language.map { [$0] } ?? Locale.preferredLanguages
+        languages.append(language)
+        var seen = Set<String>()
+        return languages.filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
     }
 
     private func runPendingOpen(after result: TcfRunResult) {

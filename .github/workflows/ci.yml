@@ -66,6 +66,60 @@ jobs:
           name: TestResults.xcresult
           path: .build/TestResults.xcresult
 
+  tvos:
+    name: Build and test (tvOS Simulator)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+
+      - name: Pick or create an Apple TV simulator
+        id: simulator
+        run: |
+          pick() {
+            xcrun simctl list devices available -j \
+              | jq -r '[.devices | to_entries[] | select(.key | contains("tvOS")) | .value[] | select(.isAvailable)][0].udid'
+          }
+          UDID=$(pick)
+          if [ -z "$UDID" ] || [ "$UDID" = "null" ]; then
+            RUNTIME=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "tvOS" and .isAvailable)] | last | .identifier // empty')
+            if [ -z "$RUNTIME" ]; then
+              xcodebuild -downloadPlatform tvOS
+              RUNTIME=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "tvOS" and .isAvailable)] | last | .identifier')
+            fi
+            DEVICE=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.productFamily == "Apple TV")] | last | .identifier')
+            UDID=$(xcrun simctl create "CI Apple TV" "$DEVICE" "$RUNTIME")
+          fi
+          echo "Using $UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        run: |
+          xcodebuild build \
+            -scheme ConsentIQ \
+            -destination "platform=tvOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
+            -derivedDataPath .build/DerivedData-tvOS \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+
+      - name: Test
+        run: |
+          xcodebuild test \
+            -scheme ConsentIQ \
+            -destination "platform=tvOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
+            -derivedDataPath .build/DerivedData-tvOS \
+            -resultBundlePath .build/TestResults-tvOS.xcresult
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TestResults-tvOS.xcresult
+          path: .build/TestResults-tvOS.xcresult
+
   lint:
     name: SwiftLint
     runs-on: macos-latest

@@ -330,8 +330,9 @@ final class ConsentIQCaptchaTests: XCTestCase {
         await sdk.acceptAll()
         await sdk.rejectAll()
 
-        let expected = "[ConsentIQ] This property requires a captcha, which mobile SDKs cannot satisfy. "
-            + "Turn off \"Require captcha\" for this property in the ConsentIQ dashboard."
+        let expected = "[ConsentIQ] This property requires a captcha, which this platform cannot show. "
+            + "Only submits App Attest proves come from this app can be recorded; otherwise turn off "
+            + "\"Require captcha\" for this property in the ConsentIQ dashboard."
         XCTAssertEqual(logLines.filter { $0 == expected }.count, 1, "\(logLines)")
         XCTAssertEqual(posts.count, 2)
         XCTAssertTrue(posts.allSatisfy { $0.json?["captchaToken"] == nil })

@@ -4,10 +4,13 @@ import UIKit
 import WebKit
 #endif
 
+/// The hosted page in a WebView, or on tvOS, which has no WebKit, the SDK's own screens.
 @MainActor
-func makeDefaultTcfPage(pageURL: URL, presenter: AnyObject?) -> (any TcfPageHosting)? {
-    #if canImport(UIKit) && canImport(WebKit)
-    return WebViewTcfPage(pageURL: pageURL, presenter: presenter as? UIViewController)
+func makeDefaultTcfPage(_ context: TcfPageContext) -> (any TcfPageHosting)? {
+    #if os(tvOS)
+    return context.apiClient.map { NativeTcfPage(context: context, client: $0) }
+    #elseif canImport(UIKit) && canImport(WebKit)
+    return WebViewTcfPage(pageURL: context.pageURL, presenter: context.presenter as? UIViewController)
     #else
     return nil
     #endif
@@ -58,7 +61,7 @@ final class WebViewTcfPage: NSObject, TcfPageHosting, ScriptMessageReceiving {
     }
 
     func present(reopen: Bool) {
-        guard let webView, let host = Self.topmost(from: presenter ?? HostedPage.topViewController()),
+        guard let webView, let host = Self.topmost(from: presenter ?? Presentation.topViewController()),
               host.viewIfLoaded?.window != nil else {
             onEvent?(.failed(code: TcfError.noPresenter))
             return
@@ -115,11 +118,7 @@ final class WebViewTcfPage: NSObject, TcfPageHosting, ScriptMessageReceiving {
     }
 
     static func topmost(from root: UIViewController?) -> UIViewController? {
-        var top = root
-        while let presented = top?.presentedViewController, !presented.isBeingDismissed {
-            top = presented
-        }
-        return top
+        Presentation.topmost(from: root)
     }
 
     private func makeWebView() -> WKWebView {
@@ -145,7 +144,7 @@ final class WebViewTcfPage: NSObject, TcfPageHosting, ScriptMessageReceiving {
 
     // A detached web view may be throttled, so the prewarmed page sits invisibly behind the app's views.
     private func attachHidden(_ webView: WKWebView) -> Bool {
-        guard let window = HostedPage.keyWindow() else { return false }
+        guard let window = Presentation.keyWindow() else { return false }
         webView.frame = window.bounds
         window.insertSubview(webView, at: 0)
         return true

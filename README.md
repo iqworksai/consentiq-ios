@@ -3,9 +3,9 @@
 The native iOS SDK for [ConsentIQ](https://consent.iqworks.ai), IQWorks' consent management
 platform. It fetches your property's configuration, shows a consent sheet on first launch,
 records the visitor's choices against a pseudonymous subject id, and lets your app gate features
-on consent. SwiftUI and UIKit are both supported.
+on consent. SwiftUI and UIKit are both supported, on iPhone, iPad and [Apple TV](#apple-tv).
 
-Requires iOS 16.0 or later and Swift 5.9 or later.
+Requires iOS 16.0 or later (tvOS 17.0 or later on Apple TV) and Swift 5.9 or later.
 
 ## Install
 
@@ -233,9 +233,64 @@ TCF off, the next start-up removes every `IABTCF_*` key the SDK wrote, `IABTCF_C
 The `IABTCF_*` keys always go to `UserDefaults.standard`, even when you pass `ConsentStorage` a
 different suite, because that is where vendor SDKs read them.
 
+## Apple TV
+
+The same package builds for tvOS 17.0 and later, with the same API. Add `.consentSheet()` to your
+root view (or call `presentSheet(from:)` in UIKit) exactly as on iPhone; on Apple TV the sheet is
+full-screen and its notice link is shown as a code to scan with a phone, since tvOS opens no browser.
+
+**Property.** An Apple TV app uses an iOS property, matched by its bundle ID. If your tvOS app has a
+bundle ID of its own, separate from your iPhone app, it needs a property of its own with that
+bundle ID; a tvOS app that shares the iPhone app's bundle ID can use the iPhone app's property.
+Every consent the SDK records carries the device type (`tv` on Apple TV, `mobile` or `tablet` on
+iPhone and iPad), so reports can tell the two apart.
+
+**IAB TCF.** tvOS has no web view, so the SDK draws the TCF screens itself in SwiftUI. ConsentIQ
+supplies their content (IAB's standard texts, your vendors, Google ad partners and your own
+categories, in the visitor's language) and encodes the TC string on its server with IAB's own
+library; the SDK then records the consent with the same submission as every other choice, and
+writes the same `IABTCF_*` keys. The layers match the web and mobile screens:
+
+- The first layer names the purposes, special features and partner count, with Accept all, Reject
+  all and Customize at equal size and weight, and links to the partner list and legitimate interest.
+- Manage your choices: a switch for each purpose and special feature, the special purposes and
+  features with their descriptions, and your app's own categories.
+- Our partners: each vendor with its details (purposes by legal basis, data collected, retention,
+  device storage), and Google's other ad partners.
+- Legitimate interest, with Object to all.
+
+The focus engine moves through every block of text, so long text scrolls with the remote. The Menu
+button goes back one layer, and on the bottom layer closes the screens. A first prompt closed with
+Menu records nothing and writes no TC string: like the consent sheet dismissed on Apple TV, it is
+shown again on the next launch and reports `onClose`. A screen reopened with `showPrivacyChoices()`
+reads Withdraw all consent in place of Reject all. While a decision is being recorded Menu is ignored. A privacy policy or legitimate interest link is shown as a code to
+scan with a phone, beside its address.
+
+If the screens cannot load, or a decision cannot be encoded, the SDK calls `onError` with a
+`TcfError` and shows the consent sheet, as on iPhone.
+
+**Captcha and App Attest.** Apple TV cannot show a captcha. Submissions are signed with App Attest,
+which tvOS supports, so add the App Attest capability to your tvOS target and enter its bundle ID in
+the property's settings. A property with Require CAPTCHA on records a submission from an Apple TV
+only when App Attest proves it; one without that proof is refused, the decision is not kept, and the
+SDK logs why. Apple TV HD may not support App Attest, so a Require CAPTCHA property cannot record
+consent from it; leave Require CAPTCHA off for a tvOS property that must serve those devices. The
+simulator never supports App Attest.
+
+**Storage.** The `IABTCF_*` keys go to `UserDefaults.standard` as on iPhone. A decision naming
+1,500 vendors, every publisher restriction and 1,000 Google ad partners takes under 64 KB, a small
+part of the local storage tvOS gives an app.
+
+`Example/tvOS` is a sample app with Privacy choices and Reset buttons and a panel of the `IABTCF_*`
+keys. Run it with the launch argument `-ConsentIQDemo YES` to see the TCF screens with canned
+content before your property is set up.
+
 ## Limitations
 
-**Captcha.** If "Require CAPTCHA" is turned on for the property, the SDK runs Cloudflare
+**Captcha.** If "Require CAPTCHA" is turned on for the property and ConsentIQ can verify your app's
+App Attest proof (the property has your Team ID and bundle ID), a submission from an install with a
+registered key goes with its proof and no captcha first; a captcha is solved only if ConsentIQ refuses
+it, then the submission is sent once more. Otherwise the SDK runs Cloudflare
 Turnstile before each submission, in a web view that loads from consent.iqworks.ai and
 challenges.cloudflare.com. ConsentIQ may also ask for a captcha on any property when a submission
 looks automated; the SDK then solves one and sends the submission once more. The check runs

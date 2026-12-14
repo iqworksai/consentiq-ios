@@ -78,7 +78,7 @@ final class WebViewTcfPageTests: XCTestCase {
         page.load()
         let webView = try XCTUnwrap(page.webView)
 
-        XCTAssertEqual(page.isWaitingForWindow, HostedPage.keyWindow() == nil)
+        XCTAssertEqual(page.isWaitingForWindow, Presentation.keyWindow() == nil)
         if page.isWaitingForWindow {
             XCTAssertNil(webView.url)
             XCTAssertNil(webView.superview)

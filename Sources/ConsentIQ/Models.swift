@@ -288,6 +288,8 @@ public struct PropertyConfig: Decodable, Sendable {
     public var formConsentSources: [FormConsentSource]
     public var privacyNoticeUrl: String?
     public var requireCaptcha: Bool
+    /// Require CAPTCHA is on and the property can verify an app proof, which then stands in for the captcha.
+    public var captchaProofAccepted: Bool
     public var turnstileSiteKey: String?
     public var autoBlock: Bool
     public var tcf: TcfSettings?
@@ -297,7 +299,7 @@ public struct PropertyConfig: Decodable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case property, banner, categories, marketingChannels, geoRules, resolvedRegulation
-        case privacyNotices, formConsentSources, privacyNoticeUrl, requireCaptcha, turnstileSiteKey
+        case privacyNotices, formConsentSources, privacyNoticeUrl, requireCaptcha, captchaProofAccepted, turnstileSiteKey
         case autoBlock, tcf, translations, labels, rtl
     }
 
@@ -313,6 +315,7 @@ public struct PropertyConfig: Decodable, Sendable {
         formConsentSources = try container.decodeIfPresent([FormConsentSource].self, forKey: .formConsentSources) ?? []
         privacyNoticeUrl = try container.decodeIfPresent(String.self, forKey: .privacyNoticeUrl)
         requireCaptcha = try container.decodeIfPresent(Bool.self, forKey: .requireCaptcha) ?? false
+        captchaProofAccepted = (try? container.decodeIfPresent(Bool.self, forKey: .captchaProofAccepted)) ?? false
         turnstileSiteKey = try container.decodeIfPresent(String.self, forKey: .turnstileSiteKey)
         autoBlock = try container.decodeIfPresent(Bool.self, forKey: .autoBlock) ?? false
         tcf = try? container.decodeIfPresent(TcfSettings.self, forKey: .tcf)
@@ -404,6 +407,14 @@ public struct ConsentSubmission: Encodable, Sendable {
     public var subjectSource: SubjectSource?
     /// The notice version a resent decision was made under; ConsentIQ refuses it once the notice changed.
     public var noticeVersion: Int?
+    /// The IAB TCF TC string the visitor's decision produced, signed into the consent record.
+    public var tcString: String?
+    /// Google's Additional Consent string, sent only beside `tcString`.
+    public var addtlConsent: String?
+    /// The language the visitor read the choices in.
+    public var language: String?
+    /// What the SDK reports about the device, such as its type.
+    public var context: ConsentSubmissionContext?
 
     public init(
         propertyKey: String,
@@ -419,7 +430,11 @@ public struct ConsentSubmission: Encodable, Sendable {
         captchaToken: String? = nil,
         identityToken: String? = nil,
         subjectSource: SubjectSource? = nil,
-        noticeVersion: Int? = nil
+        noticeVersion: Int? = nil,
+        tcString: String? = nil,
+        addtlConsent: String? = nil,
+        language: String? = nil,
+        context: ConsentSubmissionContext? = nil
     ) {
         self.propertyKey = propertyKey
         self.subjectId = subjectId
@@ -435,6 +450,25 @@ public struct ConsentSubmission: Encodable, Sendable {
         self.identityToken = identityToken
         self.subjectSource = subjectSource
         self.noticeVersion = noticeVersion
+        self.tcString = tcString
+        self.addtlConsent = addtlConsent
+        self.language = language
+        self.context = context
+    }
+}
+
+/// The kind of device a consent was given on, as the SDK knows it.
+public enum ConsentDeviceType: String, Encodable, Sendable {
+    case mobile
+    case tablet
+    case tv
+}
+
+public struct ConsentSubmissionContext: Encodable, Sendable, Equatable {
+    public var deviceType: ConsentDeviceType?
+
+    public init(deviceType: ConsentDeviceType? = nil) {
+        self.deviceType = deviceType
     }
 }
 

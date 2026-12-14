@@ -8,6 +8,8 @@ public struct TcfError: Error, LocalizedError, Equatable, Sendable {
     public static let noPresenter = "no-presenter"
     public static let unavailable = "unavailable"
     public static let tcfOff = "tcf-off"
+    /// The native screens (tvOS) could not turn a choice into a TC string.
+    public static let decisionFailed = "decision-failed"
 
     public let code: String
 
@@ -100,6 +102,8 @@ struct TcfStartOptions {
     let token: String
     var subjectSource: SubjectSource?
     var identityToken: String?
+    /// Recorded with the consent the hosted page makes, as every SDK submission reports it.
+    var deviceType: String?
 
     var arguments: [String: Any] {
         var arguments: [String: Any] = [
@@ -111,6 +115,7 @@ struct TcfStartOptions {
         ]
         if let subjectSource { arguments["subjectSource"] = subjectSource.rawValue }
         if let identityToken { arguments["identityToken"] = identityToken }
+        if let deviceType { arguments["deviceType"] = deviceType }
         return arguments
     }
 }

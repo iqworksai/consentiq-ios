@@ -42,12 +42,20 @@ extension PropertyConfig {
 extension ConsentIQAPIError {
     /// The server asks for a captcha when a request looks automated, whatever the property's setting.
     var isCaptchaRequired: Bool {
-        statusCode == 428 && message == "captcha_required"
+        statusCode == 428 && (message == "captcha_required" || errorCode == "CAPTCHA_REQUIRED")
+    }
+
+    /// Refused for want of a captcha: challenged as automated, or sent without one where the property
+    /// requires it.
+    var isCaptchaRefusal: Bool {
+        isCaptchaRequired || (statusCode == 400 && errorCode == "CAPTCHA_FAILED")
     }
 }
 
 /// Sends a submission and, when the server answers 428 captcha_required, solves one challenge and
-/// sends it once more. A captcha that fails or is cancelled throws `CaptchaError`; nothing is resent.
+/// sends it once more. A first send that carried no token, as an attested one does, is also answered
+/// after a 400 CAPTCHA_FAILED. A captcha that fails or is cancelled throws `CaptchaError`; nothing
+/// is resent. Without a provider (tvOS shows no captcha) the refusal is thrown as it came.
 @MainActor
 func submitAnsweringChallenge(
     firstToken: String?,
@@ -56,7 +64,7 @@ func submitAnsweringChallenge(
 ) async throws -> ConsentSubmissionResult {
     do {
         return try await send(firstToken)
-    } catch let error as ConsentIQAPIError where error.isCaptchaRequired {
+    } catch let error as ConsentIQAPIError where error.isCaptchaRequired || (firstToken == nil && error.isCaptchaRefusal) {
         guard let provider = provider() else { throw error }
         let token = try await provider.token()
         return try await send(token)

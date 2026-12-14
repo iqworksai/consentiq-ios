@@ -19,15 +19,17 @@ final class FakeTcfPage: TcfPageHosting {
 
     private(set) var requestedURLs: [URL] = []
     private(set) var presenters: [AnyObject?] = []
+    private(set) var contexts: [TcfPageContext] = []
     private(set) var loadCount = 0
     private(set) var startOptions: [TcfStartOptions] = []
     private(set) var presented: [Bool] = []
     private(set) var closeCount = 0
 
     func factory(available: Bool = true) -> TcfPageFactory {
-        { [self] url, presenter in
-            requestedURLs.append(url)
-            presenters.append(presenter)
+        { [self] context in
+            requestedURLs.append(context.pageURL)
+            presenters.append(context.presenter)
+            contexts.append(context)
             guard available else { return nil }
             return self
         }

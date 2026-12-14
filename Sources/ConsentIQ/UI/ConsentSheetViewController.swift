@@ -11,11 +11,15 @@ public final class ConsentSheetViewController: UIHostingController<ConsentSheetC
     public init(consentIQ: ConsentIQ = .shared) {
         self.consentIQ = consentIQ
         super.init(rootView: ConsentSheetContent(consentIQ: consentIQ))
+        #if os(tvOS)
+        modalPresentationStyle = .fullScreen
+        #else
         modalPresentationStyle = .pageSheet
         if let sheet = sheetPresentationController {
             sheet.detents = [.medium(), .large()]
             sheet.prefersGrabberVisible = true
         }
+        #endif
         presentationController?.delegate = self
     }
 
@@ -42,6 +46,16 @@ public final class ConsentSheetViewController: UIHostingController<ConsentSheetC
     public func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
         consentIQ.dismissSheet()
     }
+
+    #if os(tvOS)
+    // A full-screen presentation never reports to its delegate, so the Menu button's dismissal is caught here.
+    override public func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed || presentingViewController == nil {
+            consentIQ.dismissSheet()
+        }
+    }
+    #endif
 }
 
 public extension ConsentIQ {

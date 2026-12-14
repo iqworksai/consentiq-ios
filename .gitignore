@@ -6,3 +6,4 @@ DerivedData/
 .DS_Store
 Example/*.xcodeproj/
 Example/ConsentIQExample/
+Example/tvOS/*.xcodeproj/

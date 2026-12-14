@@ -2,6 +2,8 @@ import Foundation
 
 enum TcfPageEvent {
     case message(String)
+    /// From a screen the SDK draws itself, which has no frames to forge it, so it carries no run token.
+    case native(TcfMessage)
     case failed(code: String)
     case dismissedExternally
 }
@@ -15,7 +17,19 @@ protocol TcfPageHosting: AnyObject {
     func close()
 }
 
-typealias TcfPageFactory = @MainActor @Sendable (_ pageURL: URL, _ presenter: AnyObject?) -> (any TcfPageHosting)?
+/// What a TCF screen needs from the SDK: the hosted page's URL, or the API client a native screen talks to.
+struct TcfPageContext {
+    let pageURL: URL
+    weak var presenter: AnyObject?
+    var apiClient: ConsentIQAPIClient?
+    var languages: [String] = []
+    var banner: BannerConfig?
+    var logger = ConsentIQLogger()
+    /// The property's `captchaProofAccepted`: an app proof stands in for its captcha.
+    var captchaProofAccepted = false
+}
+
+typealias TcfPageFactory = @MainActor @Sendable (_ context: TcfPageContext) -> (any TcfPageHosting)?
 
 enum TcfOutcome {
     case current
@@ -87,18 +101,25 @@ final class TcfSession {
             finish(.closed)
         case .message(let body):
             guard let parsed = TcfPageMessage(json: body) else { return }
-            if !started {
-                if case .ready = parsed.message {
-                    started = true
-                    armTimeout(answerTimeoutNanoseconds)
-                    page.start(options)
-                }
-                return
-            }
+            if startIfReady(parsed.message) { return }
             // A frame inside the page can reach the bridge but cannot read the token.
             guard parsed.token == options.token else { return }
             receive(parsed.message)
+        case .native(let message):
+            if startIfReady(message) { return }
+            receive(message)
         }
+    }
+
+    /// Before start only `ready` counts; true while the session has not started.
+    private func startIfReady(_ message: TcfMessage) -> Bool {
+        guard !started else { return false }
+        if case .ready = message {
+            started = true
+            armTimeout(answerTimeoutNanoseconds)
+            page.start(options)
+        }
+        return true
     }
 
     private func receive(_ message: TcfMessage) {
