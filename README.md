@@ -12,14 +12,14 @@ Requires iOS 16.0 or later (tvOS 17.0 or later on Apple TV) and Swift 5.9 or lat
 ### Swift Package Manager
 
 In Xcode choose File > Add Package Dependencies, enter
-`https://github.com/iqworksai/consentiq-ios`, and pick "Up to Next Major Version" from `1.1.0`.
+`https://github.com/iqworksai/consentiq-ios`, and pick "Up to Next Major Version" from `1.2.0`.
 Add the `ConsentIQ` library to your app target.
 
 Or in `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/iqworksai/consentiq-ios", from: "1.1.0"),
+    .package(url: "https://github.com/iqworksai/consentiq-ios", from: "1.2.0"),
 ],
 targets: [
     .target(name: "YourApp", dependencies: [
@@ -31,7 +31,7 @@ targets: [
 A `ConsentIQ.podspec` is included for teams that vendor pods from git:
 
 ```ruby
-pod 'ConsentIQ', :git => 'https://github.com/iqworksai/consentiq-ios.git', :tag => 'v1.1.0'
+pod 'ConsentIQ', :git => 'https://github.com/iqworksai/consentiq-ios.git', :tag => 'v1.2.0'
 ```
 
 ## Quick start (SwiftUI)

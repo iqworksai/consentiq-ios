@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'ConsentIQ'
-  s.version          = '1.1.0'
+  s.version          = '1.2.0'
   s.summary          = 'ConsentIQ consent management SDK for iOS and tvOS.'
   s.description      = <<-DESC
     Fetches a ConsentIQ property's configuration, shows a consent sheet on first launch,

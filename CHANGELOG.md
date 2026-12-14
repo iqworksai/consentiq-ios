@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
+
+1.0.1 and 1.1.0 were never published. 1.2.0 is the first release after 1.0.0 and also carries
+their changes.
 
 - Apple TV: the package builds for tvOS 17.0 and later (`Package.swift` and the podspec). The consent
   sheet is full-screen on tvOS and shows its notice link as a code to scan, and App Attest signs
