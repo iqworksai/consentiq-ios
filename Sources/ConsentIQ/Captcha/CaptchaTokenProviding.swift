@@ -33,6 +33,16 @@ func makeDefaultCaptchaProvider(apiURL: URL, propertyKey: String) -> (any Captch
     #endif
 }
 
+/// The captcha for a consent page, loaded with the page's token in place of a property key.
+@MainActor
+func makeDefaultPageCaptchaProvider(apiURL: URL, token: String) -> (any CaptchaTokenProviding)? {
+    #if canImport(UIKit) && canImport(WebKit)
+    return WebViewCaptchaProvider.shared(apiURL: apiURL, consentToken: token)
+    #else
+    return nil
+    #endif
+}
+
 extension PropertyConfig {
     var requiresCaptchaToken: Bool {
         requireCaptcha && turnstileSiteKey != nil

@@ -123,6 +123,30 @@ public struct ConsentIQAPIClient: Sendable {
         return answer.disclosures
     }
 
+    /// A consent page, in `language` when the page offers it. The answer's body and status, error or not.
+    func consentPoint(token: String, language: String?) async throws -> (data: Data, status: Int) {
+        var query: [URLQueryItem] = []
+        if let language, !language.isEmpty {
+            query.append(URLQueryItem(name: "lang", value: language))
+        }
+        let (data, http) = try await send(path: "/api/public/consent-point/\(Self.segment(token))", method: "GET", body: nil, query: query)
+        return (data, http.statusCode)
+    }
+
+    /// Records a page consent. The App Attest assertion, when this install holds a key, signs these exact bytes.
+    func collect(_ payload: Data) async throws -> (data: Data, status: Int) {
+        let headers = await attestor?.headers(for: payload) ?? [:]
+        let (data, http) = try await send(path: "/api/public/collect", method: "POST", body: payload, headers: headers)
+        if !headers.isEmpty {
+            if http.statusCode == 428 {
+                await attestor?.attestedRequestWasChallenged()
+            } else if (200..<300).contains(http.statusCode) {
+                await attestor?.attestedRequestWasAccepted()
+            }
+        }
+        return (data, http.statusCode)
+    }
+
     func appAttestChallenge() async throws -> Data {
         struct Challenge: Decodable { let challenge: String }
         let body = try JSONEncoder().encode(["propertyKey": propertyKey])
@@ -162,8 +186,14 @@ public struct ConsentIQAPIClient: Sendable {
         return try JSONDecoder().decode(Response.self, from: data)
     }
 
-    private func send(path: String, method: String, body: Data?, headers: [String: String] = [:]) async throws -> (Data, HTTPURLResponse) {
-        var request = URLRequest(url: try url(for: path))
+    private func send(
+        path: String,
+        method: String,
+        body: Data?,
+        headers: [String: String] = [:],
+        query: [URLQueryItem] = []
+    ) async throws -> (Data, HTTPURLResponse) {
+        var request = URLRequest(url: try url(for: path, query: query))
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -187,13 +217,16 @@ public struct ConsentIQAPIClient: Sendable {
     }
 
     // The path arrives already encoded; appendingPathComponent would encode its `%` a second time.
-    private func url(for encodedPath: String) throws -> URL {
+    private func url(for encodedPath: String, query: [URLQueryItem] = []) throws -> URL {
         guard var components = URLComponents(url: apiURL, resolvingAgainstBaseURL: false) else {
             throw ConsentIQAPIError(statusCode: 0, message: "Invalid API URL")
         }
         var base = components.percentEncodedPath
         if base.hasSuffix("/") { base.removeLast() }
         components.percentEncodedPath = base + encodedPath
+        if !query.isEmpty {
+            components.queryItems = (components.queryItems ?? []) + query
+        }
         guard let url = components.url else {
             throw ConsentIQAPIError(statusCode: 0, message: "Invalid API URL")
         }

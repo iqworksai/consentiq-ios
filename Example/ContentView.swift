@@ -35,6 +35,17 @@ struct ContentView: View {
                     Button("Grant marketing") { consentIQ.updateConsent([ConsentCategory.marketing: true]) }
                     Button("Reset consent", role: .destructive) { consentIQ.resetConsent() }
                 }
+
+                Section("Page consent") {
+                    NavigationLink("Open consent page") {
+                        PageConsentForm(
+                            token: "YOUR_CONSENT_PAGE_TOKEN",
+                            propertyKey: "YOUR_IOS_PROPERTY_KEY",
+                            onRecorded: { consent in print("Page consent recorded:", consent.consentId) },
+                            onError: { error in print("Page consent failed:", error.code) }
+                        )
+                    }
+                }
             }
             .navigationTitle("ConsentIQ Example")
         }

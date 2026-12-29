@@ -16,6 +16,8 @@ create it once locally and drop these two files in.
    property from the ConsentIQ dashboard. Leave `apiURL` at its default.
 5. Run on a simulator. The consent sheet appears on first launch; tap "Reset consent" to see it
    again.
+6. To try page consent, replace `YOUR_CONSENT_PAGE_TOKEN` in `ContentView.swift` with a consent
+   page's token whose embedded delivery is on for that iOS property, then tap "Open consent page".
 
 To point the example at the published package instead of the local checkout, use
 File > Add Package Dependencies with `https://github.com/iqworksai/consentiq-ios` and the

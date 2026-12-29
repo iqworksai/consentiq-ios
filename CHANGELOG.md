@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- Page consent: `PageConsent` loads a ConsentIQ consent page (`load(language:)`, from
+  `GET /api/public/consent-point/{token}`) and records a named person's consent to its items
+  (`submit(page:identifier:consents:noticeOpenedAt:)`) or refusal (`refuse(page:identifier:)`)
+  through `POST /api/public/collect`, with `mode: "api"`, a fresh nonce per decision, the device
+  type, the identity token when given, and the App Attest proof when a `propertyKey` is given.
+  Failures throw `PageConsentError` with a stable `code`; nothing is queued or resent. A submit on a
+  page that requires the notice to be opened, without `noticeOpenedAt`, throws `notice_not_opened`,
+  and a submit or refusal on a page that needs the hosted page throws `hosted_page_required`, both
+  without sending. Without a language the page loads in the device's language when it offers it,
+  otherwise in its default language.
+- `PageConsentForm` (SwiftUI) and `PageConsentViewController` (UIKit) draw the page natively:
+  items with required ones locked on, the notice link (with "must open the notice" enforced), the
+  email or phone field, Accept, Reject when the page records refusals, the page's own wording and
+  language, right-to-left text and its brand color. Child pages, pages that ask who the consent is
+  for, and pages with a required additional field go to the hosted page instead, reported through
+  `hostedPageReasons` and `onHostedPage`.
+- A page with Require CAPTCHA solves a captcha before the first submit; otherwise one is solved only
+  when ConsentIQ asks, and the decision is sent once more. The captcha page is bound by the consent
+  page's token.
+
 ## 1.2.0
 
 1.0.1 and 1.1.0 were never published. 1.2.0 is the first release after 1.0.0 and also carries
