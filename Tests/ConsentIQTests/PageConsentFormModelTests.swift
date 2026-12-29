@@ -125,6 +125,27 @@ final class PageConsentFormModelTests: XCTestCase {
         XCTAssertEqual(posts.first?.json?["noticeOpenedMsAgo"] as? Int, 0)
     }
 
+    func testALinkNoBrowserOpensStaysUnopenedAndIsShown() async throws {
+        let model = makeModel(PageConsentFixtures.consentPointJSON(presentation: #"{"requireNoticeView":true}"#))
+        await model.start(language: nil)
+        let page = try formPage(model)
+        let notice = try XCTUnwrap(page.noticeURL)
+
+        model.browserUnavailable(notice)
+
+        XCTAssertNil(model.noticeOpenedAt)
+        XCTAssertEqual(model.unopenedURL, notice)
+        XCTAssertFalse(model.canSubmit(page))
+        XCTAssertEqual(errors.map(\.code), [PageConsentError.Code.browserUnavailable])
+        XCTAssertEqual(PageConsentError.Code.browserUnavailable, "browser_unavailable")
+
+        model.noticeOpened()
+
+        XCTAssertNil(model.unopenedURL)
+        XCTAssertEqual(model.noticeOpenedAt, clock)
+        XCTAssertTrue(model.canSubmit(page))
+    }
+
     func testFailuresShowThePagesOwnWording() async throws {
         let model = makeModel(identifier: "nobody")
         await model.start(language: nil)

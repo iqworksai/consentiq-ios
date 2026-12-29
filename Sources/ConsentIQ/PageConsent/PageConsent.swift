@@ -16,6 +16,7 @@ public struct PageConsentError: Error, LocalizedError, Equatable, Sendable {
         public static let network = "network"
         public static let noticeNotOpened = "notice_not_opened"
         public static let hostedPageRequired = "hosted_page_required"
+        public static let browserUnavailable = "browser_unavailable"
     }
 
     public let code: String
@@ -111,15 +112,23 @@ public final class PageConsent {
         self.deviceLanguages = deviceLanguages
     }
 
-    /// The consent page in `language`. Without one it opens in the device's language when the page offers
-    /// it and follows the browser language, otherwise in the page's default language.
+    /// The consent page in `language` (its base code: `hi-IN` asks for `hi`) when the page offers it.
+    /// Without one it opens in the device's language when the page offers it and follows the browser
+    /// language. Otherwise it opens in the page's default language.
     public func load(language: String? = nil) async throws -> ConsentPage {
         logger.debug("Loading consent page")
+        let named = language.map(PropertyConfig.baseTag).flatMap { $0.isEmpty ? nil : $0 }
         let deviceLanguage = deviceLanguages().first.map(PropertyConfig.baseTag)
-        let asked = language ?? deviceLanguage
+        let asked = named ?? deviceLanguage
         var response = try await fetchPage(language: asked)
-        // Without `?lang` the server answers in English, so the right language is only known after one answer.
-        if language == nil, let wanted = Self.wantedLanguage(response, deviceLanguage: deviceLanguage), response.lang != wanted {
+        // The server answers in English for a language it does not offer, so the right one is known only after one answer.
+        let wanted: String?
+        if let named {
+            wanted = response.lang == named ? named : response.defaultLanguage
+        } else {
+            wanted = Self.wantedLanguage(response, deviceLanguage: deviceLanguage)
+        }
+        if let wanted, response.lang != wanted {
             response = try await fetchPage(language: wanted)
         }
         let page = ConsentPage(response: response, token: token, apiURL: apiURL, requestedLanguage: asked)

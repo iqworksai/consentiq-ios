@@ -10,14 +10,16 @@
   Failures throw `PageConsentError` with a stable `code`; nothing is queued or resent. A submit on a
   page that requires the notice to be opened, without `noticeOpenedAt`, throws `notice_not_opened`,
   and a submit or refusal on a page that needs the hosted page throws `hosted_page_required`, both
-  without sending. Without a language the page loads in the device's language when it offers it,
-  otherwise in its default language.
+  without sending. A language is asked for by its base code; without one the page loads in the
+  device's language, and a language the page does not offer loads in its default language.
 - `PageConsentForm` (SwiftUI) and `PageConsentViewController` (UIKit) draw the page natively:
   items with required ones locked on, the notice link (with "must open the notice" enforced), the
   email or phone field, Accept, Reject when the page records refusals, the page's own wording and
   language, right-to-left text and its brand color. Child pages, pages that ask who the consent is
   for, and pages with a required additional field go to the hosted page instead, reported through
-  `hostedPageReasons` and `onHostedPage`.
+  `hostedPageReasons` and `onHostedPage`. The notice counts as opened only once the system opened
+  it; a notice or hosted page no app can open is shown as a code and text, and `onError` gets
+  `browser_unavailable`.
 - A page with Require CAPTCHA solves a captcha before the first submit; otherwise one is solved only
   when ConsentIQ asks, and the decision is sent once more. The captcha page is bound by the consent
   page's token.

@@ -171,6 +171,35 @@ final class PageConsentLoadTests: XCTestCase {
         }
     }
 
+    func testANamedLanguageIsAskedByItsBaseCodeAndFallsBackToThePageDefault() async throws {
+        let path = PageConsentFixtures.consentPointPath
+        StubURLProtocol.stub("GET", path, StubResponse(json: PageConsentFixtures.consentPointJSON(lang: "hi")))
+
+        let offered = try await makeConsent(deviceLanguages: ["ur-PK"]).load(language: "hi-IN")
+
+        XCTAssertEqual(StubURLProtocol.requests.map(\.url.query), ["lang=hi"])
+        XCTAssertEqual(offered.language, "hi")
+
+        StubURLProtocol.reset()
+        StubURLProtocol.stubSequence("GET", path, [
+            StubResponse(json: PageConsentFixtures.consentPointJSON(lang: "en", defaultLanguage: "hi")),
+            StubResponse(json: PageConsentFixtures.consentPointJSON(lang: "hi", defaultLanguage: "hi")),
+        ])
+
+        let fallback = try await makeConsent().load(language: "fr-FR")
+
+        XCTAssertEqual(StubURLProtocol.requests.map(\.url.query), ["lang=fr", "lang=hi"])
+        XCTAssertEqual(fallback.language, "hi")
+
+        StubURLProtocol.reset()
+        StubURLProtocol.stub("GET", path, StubResponse(json: PageConsentFixtures.consentPointJSON(lang: "en", defaultLanguage: "en")))
+
+        let english = try await makeConsent().load(language: "fr")
+
+        XCTAssertEqual(StubURLProtocol.requests.map(\.url.query), ["lang=fr"], "the default is what came back")
+        XCTAssertEqual(english.language, "en")
+    }
+
     func testLoadReadsPresentationPhoneAndOptionalFields() async throws {
         let page = try await load(PageConsentFixtures.consentPointJSON(
             identifierType: "phone",

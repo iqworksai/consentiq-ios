@@ -18,6 +18,8 @@ final class PageConsentFormModel: ObservableObject {
     @Published private(set) var noticeOpenedAt: Date?
     @Published private(set) var isSubmitting = false
     @Published private(set) var errorText: String?
+    /// A link the system could not open, shown for the person to copy or scan instead.
+    @Published private(set) var unopenedURL: URL?
 
     var onRecorded: ((RecordedPageConsent) -> Void)?
     var onError: ((PageConsentError) -> Void)?
@@ -84,6 +86,13 @@ final class PageConsentFormModel: ObservableObject {
         if noticeOpenedAt == nil {
             noticeOpenedAt = now()
         }
+        unopenedURL = nil
+    }
+
+    /// No browser opened `url`, so nothing counts as opened and the link is shown instead.
+    func browserUnavailable(_ url: URL) {
+        unopenedURL = url
+        onError?(PageConsentError(code: PageConsentError.Code.browserUnavailable, message: "No app could open the link"))
     }
 
     @MainActor

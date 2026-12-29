@@ -229,8 +229,9 @@ if page.requiresHostedPage {
 - `load(language:)` returns a `ConsentPage`: its `items` (`id`, `label`, `description`,
   `dataItems`, `isRequired`), `identifierType`, `noticeURL`, `labels` (every label the page shows,
   in its language), `languages`, `isRTL`, `brandColor`, `requireNoticeView`, `recordRefusals` and
-  more. Without a language the page opens in the device's language when it offers it and follows the
-  browser language, otherwise in its default language; this can take a second request.
+  more. A language is asked for by its base code (`hi-IN` asks for `hi`). Without one the page opens
+  in the device's language when it follows the browser language. A language the page does not offer
+  opens in its default language instead, which takes a second request.
 - `submit(page:identifier:consents:noticeOpenedAt:)` sends every item on the page, a missing one as
   not granted, and refuses to send when a required item is not granted. A phone number without a
   leading `+` is sent with the page's default country. Pass `noticeOpenedAt` when the person opened
@@ -257,6 +258,10 @@ consent page), `guardian_gate` (the page asks who the consent is for, and a pare
 need to verify) or `required_fields` (a required additional field). The form opens `hostedPageURL`
 in the browser itself, or calls `onHostedPage` when you pass one. Optional additional fields are
 neither shown nor sent.
+
+**No browser.** The form counts the notice as opened only once the system opened its link. When no
+app can open the notice or the hosted page, the form shows the link as a code to scan and as text,
+leaves the notice unopened, and calls `onError` with `browser_unavailable`.
 
 **Captcha.** A page with Require CAPTCHA solves one before the first submit. Otherwise a submit is
 sent without one, and when ConsentIQ asks for a captcha it is solved once and the same decision

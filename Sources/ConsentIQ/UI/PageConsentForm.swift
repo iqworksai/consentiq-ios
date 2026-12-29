@@ -215,11 +215,13 @@ public struct PageConsentForm: View {
             }
             #else
             Button(page.labels.viewNotice) {
-                model.noticeOpened()
-                openURL(url)
+                openLink(url) { model.noticeOpened() }
             }
             .font(.subheadline.weight(.medium))
             .tint(primary)
+            if model.unopenedURL == url {
+                LinkCodeView(url: url, caption: nil)
+            }
             #endif
         }
         if model.noticeBlocksSubmit(page) {
@@ -264,11 +266,14 @@ public struct PageConsentForm: View {
                 LinkCodeView(url: page.hostedPageURL, caption: page.labels.qrScanBody)
                 #else
                 Button {
-                    openURL(page.hostedPageURL)
+                    openLink(page.hostedPageURL)
                 } label: {
                     Text(page.labels.openToContinue).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(FilledButtonStyle(color: primary, cornerRadius: 12))
+                if model.unopenedURL == page.hostedPageURL {
+                    LinkCodeView(url: page.hostedPageURL, caption: page.labels.qrScanBody)
+                }
                 #endif
             }
             .padding(.horizontal, 24)
@@ -279,9 +284,20 @@ public struct PageConsentForm: View {
         .onAppear {
             #if !os(tvOS)
             if model.claimHostedPageOpening() {
-                openURL(page.hostedPageURL)
+                openLink(page.hostedPageURL)
             }
             #endif
+        }
+    }
+
+    // Counts as opened only once the system took the link; with no browser the link is shown instead.
+    private func openLink(_ url: URL, onOpened: @escaping () -> Void = {}) {
+        openURL(url) { accepted in
+            if accepted {
+                onOpened()
+            } else {
+                model.browserUnavailable(url)
+            }
         }
     }
 
