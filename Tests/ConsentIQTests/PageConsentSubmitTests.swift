@@ -150,9 +150,12 @@ final class PageConsentSubmitTests: XCTestCase {
         _ = try await consent.submit(page: loaded, identifier: "50 123 4567", consents: granted, phoneCountry: "AE")
         _ = try await consent.refuse(page: loaded, identifier: "50 123 4567", phoneCountry: "AE")
         _ = try await consent.submit(page: loaded, identifier: "+971 50 123 4567", consents: granted, phoneCountry: "AE")
+        _ = try await consent.submit(page: loaded, identifier: "50 123 4567", consents: granted, phoneCountry: "")
+        _ = try await consent.refuse(page: loaded, identifier: "50 123 4567", phoneCountry: "")
+        _ = try await consent.submit(page: loaded, identifier: "50 123 4567", consents: granted)
 
         let bodies = posts.compactMap(\.json)
-        XCTAssertEqual(bodies.map { $0["phoneCountry"] as? String }, ["AE", "AE", nil])
+        XCTAssertEqual(bodies.map { $0["phoneCountry"] as? String }, ["AE", "AE", nil, nil, nil, "IN"])
     }
 
     func testTheIdentityTokenPassesThroughUnchanged() async throws {

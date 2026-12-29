@@ -159,8 +159,8 @@ public final class PageConsent {
 
     /// Records the person's choices. Every item on the page is sent, missing ones as not granted, and
     /// required items must be granted. `noticeOpenedAt` is when they opened the privacy notice, if they did.
-    /// `phoneCountry` is the ISO2 country the person chose for a phone typed without `+`; without one the
-    /// page's default country is sent, so show it to them.
+    /// `phoneCountry` is the ISO2 country the person chose for a phone typed without `+`. Left out, the
+    /// page's default country is sent, so show it to them; empty, none is sent.
     public func submit(
         page: ConsentPage,
         identifier: String,
@@ -213,7 +213,12 @@ public final class PageConsent {
     }
 
     private nonisolated static func subject(_ identifier: String, page: ConsentPage, phoneCountry: String?) throws -> PageSubject {
-        let country = phoneCountry.flatMap { $0.isEmpty ? nil : $0 } ?? page.defaultCountry
+        let country: String?
+        if let phoneCountry {
+            country = phoneCountry.isEmpty ? nil : phoneCountry
+        } else {
+            country = page.defaultCountry
+        }
         guard let subject = PageSubject(identifier: identifier, page: page, phoneCountry: country) else {
             throw PageConsentError(
                 code: PageConsentError.Code.invalidIdentifier,

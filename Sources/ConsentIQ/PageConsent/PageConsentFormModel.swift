@@ -276,7 +276,7 @@ final class PageConsentFormModel: ObservableObject {
                 identifier: identifier,
                 consents: choices,
                 noticeOpenedAt: noticeOpenedAt,
-                phoneCountry: chosenCountry
+                phoneCountry: chosenCountry(page)
             )
             phase = .recorded(page, recorded)
             onRecorded?(recorded)
@@ -292,7 +292,7 @@ final class PageConsentFormModel: ObservableObject {
         errorText = nil
         defer { isSubmitting = false }
         do {
-            let recorded = try await consent.refuse(page: page, identifier: identifier, phoneCountry: chosenCountry)
+            let recorded = try await consent.refuse(page: page, identifier: identifier, phoneCountry: chosenCountry(page))
             phase = .recorded(page, recorded)
             onRecorded?(recorded)
         } catch {
@@ -300,8 +300,9 @@ final class PageConsentFormModel: ObservableObject {
         }
     }
 
-    private var chosenCountry: String? {
-        phoneCountry.isEmpty ? nil : phoneCountry
+    /// Empty sends no country: the person picked none, or the field is hidden so nobody could see one.
+    func chosenCountry(_ page: ConsentPage) -> String {
+        identifierField(page) == .hidden ? "" : phoneCountry
     }
 
     private func fail(_ error: Error, page: ConsentPage) {

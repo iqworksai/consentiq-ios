@@ -14,8 +14,9 @@
   device's language, and a language the page does not offer loads in its default language.
 - `PageConsentForm` (SwiftUI) and `PageConsentViewController` (UIKit) draw the page natively:
   items that all start off, required ones included, the notice link (with "must open the notice"
-  enforced), the email or phone field with a country picker for a phone (shown locked or hidden for
-  a passed identifier when the page asks), Accept, Reject when the page records refusals, the page's
+  enforced), the email or phone field with a country picker for a phone (a passed identifier is shown
+  locked or hidden when the page asks; a locked phone keeps its picker usable, and a hidden one, or
+  the "-" choice, sends no country), Accept, Reject when the page records refusals, the page's
   own wording and
   language, right-to-left text and its brand color. Child pages, pages that ask who the consent is
   for, and pages with a required additional field go to the hosted page instead, reported through
@@ -27,7 +28,8 @@
   On Apple TV a page that requires the notice shows the hosted page's code, since a shown notice code
   never counts as opened.
 - `submit` and `refuse` take an optional `phoneCountry`, the ISO2 country the person chose for a
-  phone typed without `+`; without it the page's default country is sent.
+  phone typed without `+`; left out, the page's default country is sent, and an empty string sends
+  none.
 - A page with Require CAPTCHA solves a captcha before the first submit; otherwise one is solved only
   when ConsentIQ asks, and the decision is sent once more. The captcha page is bound by the consent
   page's token.

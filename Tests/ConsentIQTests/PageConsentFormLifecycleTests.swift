@@ -251,6 +251,54 @@ final class PageConsentFormLifecycleTests: XCTestCase {
         XCTAssertNil(posts.last?.json?["phoneCountry"])
     }
 
+    func testNoCountryPickedOrAHiddenFieldSendsNoCountry() async throws {
+        stubPage(PageConsentFixtures.consentPointJSON(identifierType: "phone", defaultCountry: "IN"))
+        let picked = makeModel(settings(identifier: "98765 43210"))
+        await picked.start(language: nil)
+        picked.phoneCountry = ""
+        try grantRequired(picked)
+
+        await picked.submit()
+
+        XCTAssertEqual(posts.count, 1)
+        XCTAssertNil(posts.last?.json?["phoneCountry"], "the person picked no country")
+
+        stubPage(PageConsentFixtures.consentPointJSON(
+            identifierType: "phone",
+            defaultCountry: "IN",
+            presentation: #"{"identifierFieldMode":"hidden"}"#
+        ))
+        let hidden = makeModel(settings(identifier: "98765 43210"))
+        await hidden.start(language: nil)
+        XCTAssertEqual(hidden.chosenCountry(try formPage(hidden)), "")
+        try grantRequired(hidden)
+
+        await hidden.submit()
+
+        XCTAssertEqual(posts.count, 2)
+        XCTAssertEqual(posts.last?.json?["phone"] as? String, "98765 43210")
+        XCTAssertNil(posts.last?.json?["phoneCountry"], "nobody saw a country for a hidden field")
+    }
+
+    func testAReadOnlyNumberKeepsTheCountryThePersonPicks() async throws {
+        stubPage(PageConsentFixtures.consentPointJSON(
+            identifierType: "phone",
+            defaultCountry: "IN",
+            presentation: #"{"identifierFieldMode":"readonly"}"#
+        ))
+        let model = makeModel(settings(identifier: "50 123 4567"))
+        await model.start(language: nil)
+        let page = try formPage(model)
+        XCTAssertEqual(model.identifierField(page), .readonly)
+        XCTAssertEqual(model.chosenCountry(page), "IN")
+        model.phoneCountry = "AE"
+        try grantRequired(model)
+
+        await model.submit()
+
+        XCTAssertEqual(posts.last?.json?["phoneCountry"] as? String, "AE")
+    }
+
     #if canImport(UIKit)
     func testThePhoneCountryListHasEveryTwoLetterRegionByName() {
         let countries = PageConsentFormModel.phoneCountries(locale: Locale(identifier: "en_US"))

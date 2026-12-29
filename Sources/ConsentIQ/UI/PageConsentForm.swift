@@ -283,7 +283,7 @@ struct PageConsentFormContent: View {
                         }
                     }
                     .pickerStyle(.menu)
-                    .disabled(locked)
+                    .disabled(model.isSubmitting)
                 }
                 TextField(isPhone ? labels.phonePlaceholder : labels.emailPlaceholder, text: $model.identifier)
                     .keyboardType(isPhone ? UIKeyboardType.phonePad : UIKeyboardType.emailAddress)

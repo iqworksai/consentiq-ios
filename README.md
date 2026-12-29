@@ -198,7 +198,9 @@ picker for a phone, starting at the page's default country), Accept, and Reject 
 records refusals. Every toggle starts off, required items included (they are tagged); Accept with a
 required item off asks the person to select it and sends nothing. Its wording, language and text
 direction come from the page. An `identifier` you pass is shown locked, or not at all, when the
-page's identifier field mode says so; otherwise the person can change it.
+page's identifier field mode says so; otherwise the person can change it. A locked phone number
+keeps its country picker usable, and a hidden one is sent with no country, since nobody saw one;
+picking "-" sends none either.
 
 A change of `token`, `apiURL`, `identifier`, `identityToken` or `propertyKey` starts the form over
 with nothing kept, so the next person never sees the previous one's choices. A change of `language`
@@ -243,9 +245,10 @@ if page.requiresHostedPage {
   opens in its default language instead, which takes a second request.
 - `submit(page:identifier:consents:noticeOpenedAt:phoneCountry:)` sends every item on the page, a
   missing one as not granted, and refuses to send when a required item is not granted. A phone number
-  without a leading `+` is sent with `phoneCountry`, the ISO2 country the person chose (the page's
-  default country, the visitor's IP country, when you pass none, so show it to them). `refuse` takes
-  the same `phoneCountry`. Pass `noticeOpenedAt` when the person opened
+  without a leading `+` is sent with `phoneCountry`, the ISO2 country the person chose. Left out, the
+  page's default country (the visitor's IP country) is sent, so show it to them; an empty string
+  sends none, and ConsentIQ reads the number in your organization's country. `refuse` takes the same
+  `phoneCountry`. Pass `noticeOpenedAt` when the person opened
   the notice: with `requireNoticeView` on, a submit without it throws `notice_not_opened` and sends
   nothing, so keep your submit button off until the notice was opened, as the form does.
 - `submit` and `refuse` on a page whose `requiresHostedPage` is true throw `hosted_page_required` and
