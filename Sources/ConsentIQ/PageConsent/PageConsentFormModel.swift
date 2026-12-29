@@ -220,30 +220,40 @@ final class PageConsentFormModel: ObservableObject {
             let page = try await current.load(language: language)
             // A newer load, or a consent recorded meanwhile, wins over this answer.
             guard ticket == loadCount, !isRecorded else { return }
-            var next: [String: Bool] = [:]
-            for item in page.items {
-                next[item.id] = choices[item.id] == true
-            }
-            choices = next
-            if phoneCountry.isEmpty, let country = page.defaultCountry {
-                phoneCountry = country.uppercased()
-            }
-            if page.requiresHostedPage {
-                phase = .hosted(page)
-                onHostedPage?(page.hostedPageURL, page.hostedPageReasons)
-            } else {
-                phase = .form(page)
-            }
+            applyLoaded(page)
         } catch {
             guard ticket == loadCount, !isRecorded else { return }
-            let failure = Self.pageConsentError(error)
-            if case .loading = phase {
-                phase = .failed(failure)
-            } else if let page {
-                errorText = Self.message(for: failure, labels: page.labels, identifierType: page.identifierType)
-            }
-            onError?(failure)
+            applyLoadFailure(error)
         }
+    }
+
+    @MainActor
+    private func applyLoaded(_ loaded: ConsentPage) {
+        var next: [String: Bool] = [:]
+        for item in loaded.items {
+            next[item.id] = choices[item.id] == true
+        }
+        choices = next
+        if phoneCountry.isEmpty, let country = loaded.defaultCountry {
+            phoneCountry = country.uppercased()
+        }
+        if loaded.requiresHostedPage {
+            phase = .hosted(loaded)
+            onHostedPage?(loaded.hostedPageURL, loaded.hostedPageReasons)
+        } else {
+            phase = .form(loaded)
+        }
+    }
+
+    @MainActor
+    private func applyLoadFailure(_ error: Error) {
+        let failure = Self.pageConsentError(error)
+        if case .loading = phase {
+            phase = .failed(failure)
+        } else if let page {
+            errorText = Self.message(for: failure, labels: page.labels, identifierType: page.identifierType)
+        }
+        onError?(failure)
     }
 
     @MainActor
