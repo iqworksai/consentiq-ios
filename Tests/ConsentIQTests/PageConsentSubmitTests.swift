@@ -139,6 +139,22 @@ final class PageConsentSubmitTests: XCTestCase {
         XCTAssertEqual(bodies.map { $0["nonce"] as? String }, ["nonce-1", "nonce-2"], "each decision gets a fresh nonce")
     }
 
+    func testTheAppsPhoneCountryIsSentInPlaceOfThePageDefault() async throws {
+        stubRecorded()
+        let consent = makeConsent()
+        let loaded = try await page(
+            PageConsentFixtures.consentPointJSON(identifierType: "phone", defaultCountry: "IN", recordRefusals: true),
+            using: consent
+        )
+
+        _ = try await consent.submit(page: loaded, identifier: "50 123 4567", consents: granted, phoneCountry: "AE")
+        _ = try await consent.refuse(page: loaded, identifier: "50 123 4567", phoneCountry: "AE")
+        _ = try await consent.submit(page: loaded, identifier: "+971 50 123 4567", consents: granted, phoneCountry: "AE")
+
+        let bodies = posts.compactMap(\.json)
+        XCTAssertEqual(bodies.map { $0["phoneCountry"] as? String }, ["AE", "AE", nil])
+    }
+
     func testTheIdentityTokenPassesThroughUnchanged() async throws {
         stubRecorded()
         let consent = makeConsent(identityToken: "v2.1800000000.abcdef")

@@ -1,6 +1,28 @@
 import Foundation
 import Combine
 
+/// What makes a form a different one: any change starts it over with a fresh model.
+struct PageConsentFormSettings: Hashable {
+    let token: String
+    let apiURL: URL
+    let identifier: String
+    let identityToken: String?
+    let propertyKey: String?
+    let debug: Bool
+}
+
+/// A country the person can pick for a phone number typed without `+`.
+struct PhoneCountry: Hashable, Sendable {
+    let code: String
+    let name: String
+}
+
+struct PageConsentFormCallbacks {
+    var onRecorded: ((RecordedPageConsent) -> Void)?
+    var onError: ((PageConsentError) -> Void)?
+    var onHostedPage: ((URL, [HostedPageReason]) -> Void)?
+}
+
 /// The state behind `PageConsentForm`. It makes its `PageConsent` on first load, so the form's view
 /// can create it from any context.
 final class PageConsentFormModel: ObservableObject {
@@ -17,9 +39,12 @@ final class PageConsentFormModel: ObservableObject {
     @Published private(set) var choices: [String: Bool] = [:]
     @Published private(set) var noticeOpenedAt: Date?
     @Published private(set) var isSubmitting = false
+    @Published private(set) var isLoading = false
     @Published private(set) var errorText: String?
     /// A link the system could not open, shown for the person to copy or scan instead.
     @Published private(set) var unopenedURL: URL?
+    /// The ISO2 country for a phone typed without `+`; it starts at the page's default and the person sees it.
+    @Published var phoneCountry = ""
 
     var onRecorded: ((RecordedPageConsent) -> Void)?
     var onError: ((PageConsentError) -> Void)?
@@ -30,6 +55,9 @@ final class PageConsentFormModel: ObservableObject {
     private var consent: PageConsent?
     private var started = false
     private var language: String?
+    private var requestedLanguage: String?
+    private var loadCount = 0
+    private let identifierPassed: Bool
 
     init(
         identifier: String,
@@ -40,11 +68,59 @@ final class PageConsentFormModel: ObservableObject {
         onHostedPage: ((URL, [HostedPageReason]) -> Void)? = nil
     ) {
         self.identifier = identifier
+        identifierPassed = !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         self.makeConsent = makeConsent
         self.now = now
         self.onRecorded = onRecorded
         self.onError = onError
         self.onHostedPage = onHostedPage
+    }
+
+    convenience init(
+        settings: PageConsentFormSettings,
+        callbacks: PageConsentFormCallbacks,
+        makeConsent: @escaping @MainActor (PageConsentFormSettings) -> PageConsent = {
+            PageConsent(
+                token: $0.token,
+                apiURL: $0.apiURL,
+                identityToken: $0.identityToken,
+                debug: $0.debug,
+                propertyKey: $0.propertyKey
+            )
+        }
+    ) {
+        self.init(
+            identifier: settings.identifier,
+            makeConsent: { makeConsent(settings) },
+            onRecorded: callbacks.onRecorded,
+            onError: callbacks.onError,
+            onHostedPage: callbacks.onHostedPage
+        )
+    }
+
+    /// The view's latest callbacks, taken before each action so a closure the app replaced is never called.
+    func refreshCallbacks(_ callbacks: PageConsentFormCallbacks) {
+        onRecorded = callbacks.onRecorded
+        onError = callbacks.onError
+        onHostedPage = callbacks.onHostedPage
+    }
+
+    var isRecorded: Bool {
+        if case .recorded = phase { return true }
+        return false
+    }
+
+    /// tvOS opens no notice, so a page that requires it is completed on a phone through the hosted page's code.
+    static func drawsNatively(_ page: ConsentPage, onTV: Bool) -> Bool {
+        !(onTV && page.requireNoticeView)
+    }
+
+    static func drawsOnThisDevice(_ page: ConsentPage) -> Bool {
+        #if os(tvOS)
+        return drawsNatively(page, onTV: true)
+        #else
+        return drawsNatively(page, onTV: false)
+        #endif
     }
 
     var page: ConsentPage? {
@@ -64,13 +140,31 @@ final class PageConsentFormModel: ObservableObject {
         return true
     }
 
+    // Affirmative consent: nothing starts granted, required items included.
     func isOn(_ item: PageConsentItem) -> Bool {
-        item.isRequired || choices[item.id] == true
+        choices[item.id] == true
     }
 
     func set(_ item: PageConsentItem, _ value: Bool) {
-        guard !item.isRequired, !isSubmitting else { return }
+        guard !isSubmitting else { return }
         choices[item.id] = value
+    }
+
+    /// A field the app filled in may be locked or hidden, as the page asks; one it did not fill is editable.
+    func identifierField(_ page: ConsentPage) -> PageIdentifierFieldMode {
+        identifierPassed ? page.identifierFieldMode : .editable
+    }
+
+    @available(iOS 16, tvOS 16, macOS 13, *)
+    static func phoneCountries(locale: Locale) -> [PhoneCountry] {
+        Locale.Region.isoRegions
+            .map(\.identifier)
+            .filter { $0.count == 2 && $0.allSatisfy(\.isLetter) }
+            .map { code in
+                let name = locale.localizedString(forRegionCode: code) ?? code
+                return PhoneCountry(code: code, name: "\(name) (\(code))")
+            }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     /// The notice must be opened first and has not been; a page that requires it but links none can only be refused.
@@ -79,7 +173,7 @@ final class PageConsentFormModel: ObservableObject {
     }
 
     func canSubmit(_ page: ConsentPage) -> Bool {
-        !isSubmitting && !noticeBlocksSubmit(page)
+        !isSubmitting && !isLoading && !noticeBlocksSubmit(page)
     }
 
     func noticeOpened() {
@@ -97,8 +191,9 @@ final class PageConsentFormModel: ObservableObject {
 
     @MainActor
     func start(language: String?) async {
-        guard !started else { return }
+        guard !started || language != requestedLanguage else { return }
         started = true
+        requestedLanguage = language
         await load(language: language)
     }
 
@@ -109,18 +204,30 @@ final class PageConsentFormModel: ObservableObject {
 
     @MainActor
     func load(language: String?) async {
+        guard !isRecorded else { return }
+        loadCount += 1
+        let ticket = loadCount
         self.language = language
         let current = self.consent ?? makeConsent()
         self.consent = current
         if page == nil { phase = .loading }
         errorText = nil
+        isLoading = true
+        defer {
+            if ticket == loadCount { isLoading = false }
+        }
         do {
             let page = try await current.load(language: language)
+            // A newer load, or a consent recorded meanwhile, wins over this answer.
+            guard ticket == loadCount, !isRecorded else { return }
             var next: [String: Bool] = [:]
             for item in page.items {
-                next[item.id] = item.isRequired || choices[item.id] == true
+                next[item.id] = choices[item.id] == true
             }
             choices = next
+            if phoneCountry.isEmpty, let country = page.defaultCountry {
+                phoneCountry = country.uppercased()
+            }
             if page.requiresHostedPage {
                 phase = .hosted(page)
                 onHostedPage?(page.hostedPageURL, page.hostedPageReasons)
@@ -128,6 +235,7 @@ final class PageConsentFormModel: ObservableObject {
                 phase = .form(page)
             }
         } catch {
+            guard ticket == loadCount, !isRecorded else { return }
             let failure = Self.pageConsentError(error)
             if case .loading = phase {
                 phase = .failed(failure)
@@ -140,16 +248,26 @@ final class PageConsentFormModel: ObservableObject {
 
     @MainActor
     func submit() async {
-        guard case .form(let page) = phase, let consent, !isSubmitting else { return }
+        guard case .form(let page) = phase, let consent, !isSubmitting, !isLoading else { return }
         guard !noticeBlocksSubmit(page) else {
             errorText = page.labels.errOpenNotice
+            return
+        }
+        guard !page.items.contains(where: { $0.isRequired && choices[$0.id] != true }) else {
+            errorText = page.labels.errTickRequired
             return
         }
         isSubmitting = true
         errorText = nil
         defer { isSubmitting = false }
         do {
-            let recorded = try await consent.submit(page: page, identifier: identifier, consents: choices, noticeOpenedAt: noticeOpenedAt)
+            let recorded = try await consent.submit(
+                page: page,
+                identifier: identifier,
+                consents: choices,
+                noticeOpenedAt: noticeOpenedAt,
+                phoneCountry: chosenCountry
+            )
             phase = .recorded(page, recorded)
             onRecorded?(recorded)
         } catch {
@@ -159,17 +277,21 @@ final class PageConsentFormModel: ObservableObject {
 
     @MainActor
     func reject() async {
-        guard case .form(let page) = phase, page.recordRefusals, let consent, !isSubmitting else { return }
+        guard case .form(let page) = phase, page.recordRefusals, let consent, !isSubmitting, !isLoading else { return }
         isSubmitting = true
         errorText = nil
         defer { isSubmitting = false }
         do {
-            let recorded = try await consent.refuse(page: page, identifier: identifier)
+            let recorded = try await consent.refuse(page: page, identifier: identifier, phoneCountry: chosenCountry)
             phase = .recorded(page, recorded)
             onRecorded?(recorded)
         } catch {
             fail(error, page: page)
         }
+    }
+
+    private var chosenCountry: String? {
+        phoneCountry.isEmpty ? nil : phoneCountry
     }
 
     private func fail(_ error: Error, page: ConsentPage) {

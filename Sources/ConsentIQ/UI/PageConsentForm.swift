@@ -5,11 +5,13 @@ import UIKit
 /// A ready-made consent page form built on `PageConsent`. It loads the page and draws it natively, or
 /// sends the person to the hosted page when the page needs something this form does not draw.
 public struct PageConsentForm: View {
-    @StateObject private var model: PageConsentFormModel
-    @Environment(\.openURL) private var openURL
-    @State private var showNoticeCode = false
+    private let settings: PageConsentFormSettings
     private let language: String?
+    private let callbacks: PageConsentFormCallbacks
 
+    /// A new `token`, `apiURL`, `identifier`, `identityToken` or `propertyKey` starts the form over with
+    /// nothing kept; a new `language` reloads the page in it and keeps the choices. The latest callbacks
+    /// are always the ones called.
     /// - Parameters:
     ///   - identifier: the person's email or phone, when the app already knows it; they can change it.
     ///   - propertyKey: the iOS property the page is delivered on, so submits carry this app's App Attest proof.
@@ -27,19 +29,40 @@ public struct PageConsentForm: View {
         onError: ((PageConsentError) -> Void)? = nil,
         onHostedPage: ((URL, [HostedPageReason]) -> Void)? = nil
     ) {
-        self.language = language
-        _model = StateObject(wrappedValue: PageConsentFormModel(
+        settings = PageConsentFormSettings(
+            token: token,
+            apiURL: apiURL,
             identifier: identifier,
-            makeConsent: {
-                PageConsent(token: token, apiURL: apiURL, identityToken: identityToken, debug: debug, propertyKey: propertyKey)
-            },
-            onRecorded: onRecorded,
-            onError: onError,
-            onHostedPage: onHostedPage
-        ))
+            identityToken: identityToken,
+            propertyKey: propertyKey,
+            debug: debug
+        )
+        self.language = language
+        callbacks = PageConsentFormCallbacks(onRecorded: onRecorded, onError: onError, onHostedPage: onHostedPage)
     }
 
     public var body: some View {
+        PageConsentFormContent(settings: settings, language: language, callbacks: callbacks)
+            .id(settings)
+    }
+}
+
+/// The form for one set of settings; `PageConsentForm` gives it a new identity, and so a new model,
+/// whenever they change.
+struct PageConsentFormContent: View {
+    @StateObject private var model: PageConsentFormModel
+    @Environment(\.openURL) private var openURL
+    @State private var showNoticeCode = false
+    private let language: String?
+    private let callbacks: PageConsentFormCallbacks
+
+    init(settings: PageConsentFormSettings, language: String?, callbacks: PageConsentFormCallbacks) {
+        self.language = language
+        self.callbacks = callbacks
+        _model = StateObject(wrappedValue: PageConsentFormModel(settings: settings, callbacks: callbacks))
+    }
+
+    var body: some View {
         Group {
             switch model.phase {
             case .loading:
@@ -50,14 +73,24 @@ public struct PageConsentForm: View {
             case .hosted(let page):
                 hosted(page)
             case .form(let page):
-                form(page)
+                if PageConsentFormModel.drawsOnThisDevice(page) {
+                    form(page)
+                } else {
+                    hosted(page)
+                }
             case .recorded(let page, let recorded):
                 recordedView(page, recorded)
             }
         }
-        .task {
-            await model.start(language: language)
+        .task(id: language) {
+            await latest().start(language: language)
         }
+    }
+
+    /// The model, given this view's callbacks first: the app may have passed new ones since it was made.
+    private func latest() -> PageConsentFormModel {
+        model.refreshCallbacks(callbacks)
+        return model
     }
 
     // MARK: Form
@@ -96,7 +129,7 @@ public struct PageConsentForm: View {
 
                 HStack(spacing: 8) {
                     Button {
-                        Task { await model.submit() }
+                        Task { await latest().submit() }
                     } label: {
                         Text(model.isSubmitting ? labels.recording : labels.accept).frame(maxWidth: .infinity)
                     }
@@ -106,12 +139,12 @@ public struct PageConsentForm: View {
 
                     if page.recordRefusals {
                         Button {
-                            Task { await model.reject() }
+                            Task { await latest().reject() }
                         } label: {
                             Text(labels.reject).frame(maxWidth: .infinity)
                         }
                         .buttonStyle(OutlinedButtonStyle(color: primary, cornerRadius: 12))
-                        .disabled(model.isSubmitting)
+                        .disabled(model.isSubmitting || model.isLoading)
                     }
                 }
             }
@@ -152,7 +185,7 @@ public struct PageConsentForm: View {
             Menu {
                 ForEach(page.languages, id: \.code) { option in
                     Button(option.nativeName) {
-                        Task { await model.load(language: option.code) }
+                        Task { await latest().load(language: option.code) }
                     }
                 }
             } label: {
@@ -193,7 +226,7 @@ public struct PageConsentForm: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .tint(primary)
-                .disabled(item.isRequired || model.isSubmitting)
+                .disabled(model.isSubmitting)
                 .padding(.vertical, 12)
                 Divider()
             }
@@ -204,9 +237,9 @@ public struct PageConsentForm: View {
     private func noticeLink(_ page: ConsentPage, primary: Color) -> some View {
         if let url = page.noticeURL {
             #if os(tvOS)
-            // tvOS opens no browser, so the notice is offered as a code to scan with a phone.
+            // tvOS opens no browser, so the notice is a code to scan. Showing it does not mean anyone
+            // scanned it, so it never counts as opened; a page that requires it is drawn as the hosted page.
             Button(page.labels.viewNotice) {
-                model.noticeOpened()
                 withAnimation { showNoticeCode.toggle() }
             }
             .tint(primary)
@@ -231,21 +264,37 @@ public struct PageConsentForm: View {
         }
     }
 
+    @ViewBuilder
     private func identifierField(_ page: ConsentPage) -> some View {
-        let labels = page.labels
-        let isPhone = page.identifierType == .phone
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(isPhone ? labels.phone : labels.email)
-                .font(.subheadline.weight(.medium))
-            TextField(isPhone ? labels.phonePlaceholder : labels.emailPlaceholder, text: $model.identifier)
-                .keyboardType(isPhone ? UIKeyboardType.phonePad : UIKeyboardType.emailAddress)
-                .textContentType(isPhone ? UITextContentType.telephoneNumber : UITextContentType.emailAddress)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .disabled(model.isSubmitting)
-                #if !os(tvOS)
-                .textFieldStyle(.roundedBorder)
-                #endif
+        let mode = model.identifierField(page)
+        if mode != .hidden {
+            let labels = page.labels
+            let isPhone = page.identifierType == .phone
+            let locked = mode == .readonly || model.isSubmitting
+            VStack(alignment: .leading, spacing: 6) {
+                Text(isPhone ? labels.phone : labels.email)
+                    .font(.subheadline.weight(.medium))
+                if isPhone {
+                    // The country goes with a number typed without `+`, so the person sees and can change it.
+                    Picker(labels.phone, selection: $model.phoneCountry) {
+                        Text(verbatim: "-").tag("")
+                        ForEach(phoneCountryList, id: \.code) { country in
+                            Text(verbatim: country.name).tag(country.code)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(locked)
+                }
+                TextField(isPhone ? labels.phonePlaceholder : labels.emailPlaceholder, text: $model.identifier)
+                    .keyboardType(isPhone ? UIKeyboardType.phonePad : UIKeyboardType.emailAddress)
+                    .textContentType(isPhone ? UITextContentType.telephoneNumber : UITextContentType.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .disabled(locked)
+                    #if !os(tvOS)
+                    .textFieldStyle(.roundedBorder)
+                    #endif
+            }
         }
     }
 
@@ -283,7 +332,7 @@ public struct PageConsentForm: View {
         .environment(\.layoutDirection, page.isRTL ? .rightToLeft : .leftToRight)
         .onAppear {
             #if !os(tvOS)
-            if model.claimHostedPageOpening() {
+            if latest().claimHostedPageOpening() {
                 openLink(page.hostedPageURL)
             }
             #endif
@@ -296,7 +345,7 @@ public struct PageConsentForm: View {
             if accepted {
                 onOpened()
             } else {
-                model.browserUnavailable(url)
+                latest().browserUnavailable(url)
             }
         }
     }
@@ -328,7 +377,7 @@ public struct PageConsentForm: View {
                 .font(.subheadline)
                 .multilineTextAlignment(.center)
             Button {
-                Task { await model.retry() }
+                Task { await latest().retry() }
             } label: {
                 Image(systemName: "arrow.clockwise")
             }
@@ -341,6 +390,8 @@ public struct PageConsentForm: View {
     // No page means no translated labels yet, so this one message is English.
     static let loadFailedText = "This consent page could not be loaded."
 }
+
+private let phoneCountryList = PageConsentFormModel.phoneCountries(locale: .current)
 
 /// The consent page form for UIKit: present it like `ConsentSheetViewController`.
 @MainActor

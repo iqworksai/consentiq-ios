@@ -66,7 +66,7 @@ final class PageConsentFormModelTests: XCTestCase {
         return page
     }
 
-    func testLoadsOnceAndStartsWithRequiredItemsOnAndLocked() async throws {
+    func testLoadsOnceAndGrantsNothingUntilThePersonDoes() async throws {
         let model = makeModel()
 
         await model.start(language: nil)
@@ -76,21 +76,29 @@ final class PageConsentFormModelTests: XCTestCase {
         XCTAssertEqual(StubURLProtocol.requests(matching: "GET", PageConsentFixtures.consentPointPath).count, 1)
         let required = try XCTUnwrap(page.items.first)
         let optional = try XCTUnwrap(page.items.last)
+        XCTAssertFalse(model.isOn(required))
+        XCTAssertFalse(model.isOn(optional))
+        XCTAssertTrue(model.canSubmit(page))
+
+        await model.submit()
+
+        XCTAssertEqual(model.errorText, "Please select all required items to continue.")
+        XCTAssertTrue(posts.isEmpty)
+        XCTAssertTrue(errors.isEmpty)
+
+        model.set(required, true)
+        model.set(optional, true)
+        model.set(optional, false)
+
         XCTAssertTrue(model.isOn(required))
         XCTAssertFalse(model.isOn(optional))
-
-        model.set(required, false)
-        model.set(optional, true)
-
-        XCTAssertTrue(model.isOn(required))
-        XCTAssertTrue(model.isOn(optional))
-        XCTAssertTrue(model.canSubmit(page))
     }
 
     func testSubmitRecordsAndReportsTheConsent() async throws {
         let model = makeModel()
         await model.start(language: nil)
         let page = try formPage(model)
+        model.set(try XCTUnwrap(page.items.first), true)
         model.set(try XCTUnwrap(page.items.last), true)
 
         await model.submit()
@@ -118,6 +126,7 @@ final class PageConsentFormModelTests: XCTestCase {
         XCTAssertTrue(posts.isEmpty)
 
         model.noticeOpened()
+        model.set(try XCTUnwrap(page.items.first), true)
 
         XCTAssertEqual(model.noticeOpenedAt, clock)
         XCTAssertTrue(model.canSubmit(page))
@@ -149,6 +158,7 @@ final class PageConsentFormModelTests: XCTestCase {
     func testFailuresShowThePagesOwnWording() async throws {
         let model = makeModel(identifier: "nobody")
         await model.start(language: nil)
+        model.set(try XCTUnwrap(try formPage(model).items.first), true)
 
         await model.submit()
         XCTAssertEqual(model.errorText, "Please enter a valid email address.")

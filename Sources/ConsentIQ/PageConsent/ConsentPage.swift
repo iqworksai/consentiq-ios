@@ -16,6 +16,13 @@ public enum HostedPageReason: String, Sendable, CaseIterable {
     case requiredFields = "required_fields"
 }
 
+/// How the form shows an identifier the app filled in (`branding.presentation.identifierFieldMode`).
+enum PageIdentifierFieldMode: String, Sendable {
+    case editable
+    case readonly
+    case hidden
+}
+
 public struct PageLanguage: Sendable, Equatable {
     public let code: String
     public let name: String
@@ -101,6 +108,7 @@ public struct ConsentPage: Sendable {
     /// Why this page must be completed on the hosted page; empty when it can be drawn natively.
     public let hostedPageReasons: [HostedPageReason]
     let showsLanguageSwitcher: Bool
+    let identifierFieldMode: PageIdentifierFieldMode
 
     public var requiresHostedPage: Bool { !hostedPageReasons.isEmpty }
 
@@ -144,6 +152,7 @@ public struct ConsentPage: Sendable {
         labels = PageConsentLabels(values: (content?.ui ?? [:]).compactMapValues(\.stringValue))
         hostedPageURL = Self.hostedPageURL(apiURL: apiURL, token: pageToken, language: pageLanguage)
         showsLanguageSwitcher = !(presentation?.hideLanguageSwitcher ?? false)
+        identifierFieldMode = presentation?.identifierFieldMode.flatMap(PageIdentifierFieldMode.init(rawValue:)) ?? .editable
 
         var reasons: [HostedPageReason] = []
         if response.consentVariant == "child" { reasons.append(.childPage) }
@@ -242,9 +251,10 @@ struct ConsentPointResponse: Decodable {
         let requireNoticeView: Bool?
         let hideLanguageSwitcher: Bool?
         let useBrowserLanguage: Bool?
+        let identifierFieldMode: String?
 
         enum CodingKeys: String, CodingKey {
-            case brandColor, requireNoticeView, hideLanguageSwitcher, useBrowserLanguage
+            case brandColor, requireNoticeView, hideLanguageSwitcher, useBrowserLanguage, identifierFieldMode
         }
 
         init(from decoder: Decoder) throws {
@@ -253,6 +263,7 @@ struct ConsentPointResponse: Decodable {
             requireNoticeView = try? container.decodeIfPresent(Bool.self, forKey: .requireNoticeView)
             hideLanguageSwitcher = try? container.decodeIfPresent(Bool.self, forKey: .hideLanguageSwitcher)
             useBrowserLanguage = try? container.decodeIfPresent(Bool.self, forKey: .useBrowserLanguage)
+            identifierFieldMode = try? container.decodeIfPresent(String.self, forKey: .identifierFieldMode)
         }
     }
 

@@ -13,13 +13,21 @@
   without sending. A language is asked for by its base code; without one the page loads in the
   device's language, and a language the page does not offer loads in its default language.
 - `PageConsentForm` (SwiftUI) and `PageConsentViewController` (UIKit) draw the page natively:
-  items with required ones locked on, the notice link (with "must open the notice" enforced), the
-  email or phone field, Accept, Reject when the page records refusals, the page's own wording and
+  items that all start off, required ones included, the notice link (with "must open the notice"
+  enforced), the email or phone field with a country picker for a phone (shown locked or hidden for
+  a passed identifier when the page asks), Accept, Reject when the page records refusals, the page's
+  own wording and
   language, right-to-left text and its brand color. Child pages, pages that ask who the consent is
   for, and pages with a required additional field go to the hosted page instead, reported through
   `hostedPageReasons` and `onHostedPage`. The notice counts as opened only once the system opened
   it; a notice or hosted page no app can open is shown as a code and text, and `onError` gets
-  `browser_unavailable`.
+  `browser_unavailable`. A new token, API URL, identifier, identity token or property key starts the
+  form over; a new language reloads it and keeps the choices; the latest callbacks are always used; a
+  load that lands late, or after a recorded consent, is ignored, and Accept and Reject wait for it.
+  On Apple TV a page that requires the notice shows the hosted page's code, since a shown notice code
+  never counts as opened.
+- `submit` and `refuse` take an optional `phoneCountry`, the ISO2 country the person chose for a
+  phone typed without `+`; without it the page's default country is sent.
 - A page with Require CAPTCHA solves a captcha before the first submit; otherwise one is solved only
   when ConsentIQ asks, and the decision is sent once more. The captcha page is bound by the consent
   page's token.

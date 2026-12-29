@@ -159,11 +159,14 @@ public final class PageConsent {
 
     /// Records the person's choices. Every item on the page is sent, missing ones as not granted, and
     /// required items must be granted. `noticeOpenedAt` is when they opened the privacy notice, if they did.
+    /// `phoneCountry` is the ISO2 country the person chose for a phone typed without `+`; without one the
+    /// page's default country is sent, so show it to them.
     public func submit(
         page: ConsentPage,
         identifier: String,
         consents: [String: Bool],
-        noticeOpenedAt: Date? = nil
+        noticeOpenedAt: Date? = nil,
+        phoneCountry: String? = nil
     ) async throws -> RecordedPageConsent {
         try Self.checkNativePage(page)
         if page.requireNoticeView && noticeOpenedAt == nil {
@@ -181,11 +184,12 @@ public final class PageConsent {
                 field: "consentItemConsents"
             )
         }
-        return try await record(page: page, identifier: identifier, consents: values, refusal: false, noticeOpenedAt: noticeOpenedAt)
+        let subject = try Self.subject(identifier, page: page, phoneCountry: phoneCountry)
+        return try await record(page: page, subject: subject, consents: values, refusal: false, noticeOpenedAt: noticeOpenedAt)
     }
 
     /// Records that the person refused every item. Only a page that records refusals accepts one.
-    public func refuse(page: ConsentPage, identifier: String) async throws -> RecordedPageConsent {
+    public func refuse(page: ConsentPage, identifier: String, phoneCountry: String? = nil) async throws -> RecordedPageConsent {
         try Self.checkNativePage(page)
         guard page.recordRefusals else {
             throw PageConsentError(
@@ -195,7 +199,8 @@ public final class PageConsent {
             )
         }
         let values = Dictionary(page.items.map { ($0.id, false) }, uniquingKeysWith: { first, _ in first })
-        return try await record(page: page, identifier: identifier, consents: values, refusal: true, noticeOpenedAt: nil)
+        let subject = try Self.subject(identifier, page: page, phoneCountry: phoneCountry)
+        return try await record(page: page, subject: subject, consents: values, refusal: true, noticeOpenedAt: nil)
     }
 
     private nonisolated static func checkNativePage(_ page: ConsentPage) throws {
@@ -207,20 +212,25 @@ public final class PageConsent {
         )
     }
 
-    private func record(
-        page: ConsentPage,
-        identifier: String,
-        consents: [String: Bool],
-        refusal: Bool,
-        noticeOpenedAt: Date?
-    ) async throws -> RecordedPageConsent {
-        guard let subject = PageSubject(identifier: identifier, page: page) else {
+    private nonisolated static func subject(_ identifier: String, page: ConsentPage, phoneCountry: String?) throws -> PageSubject {
+        let country = phoneCountry.flatMap { $0.isEmpty ? nil : $0 } ?? page.defaultCountry
+        guard let subject = PageSubject(identifier: identifier, page: page, phoneCountry: country) else {
             throw PageConsentError(
                 code: PageConsentError.Code.invalidIdentifier,
                 message: page.identifierType == .phone ? "Not a valid phone number" : "Not a valid email address",
                 field: page.identifierType.rawValue
             )
         }
+        return subject
+    }
+
+    private func record(
+        page: ConsentPage,
+        subject: PageSubject,
+        consents: [String: Bool],
+        refusal: Bool,
+        noticeOpenedAt: Date?
+    ) async throws -> RecordedPageConsent {
         // One nonce per decision, kept on its captcha retry so the server can tell it is the same one.
         let nonce = makeNonce()
         let context = ConsentSubmissionContext.current
@@ -372,26 +382,26 @@ public final class PageConsent {
     }
 }
 
-/// The identifier as `/collect` takes it: an email, or a phone as typed with the page's default country
-/// when it has no `+`.
+/// The identifier as `/collect` takes it: an email, or a phone as typed with the chosen country when it
+/// has no `+`.
 struct PageSubject: Equatable {
     let email: String?
     let phone: String?
     let phoneCountry: String?
 
-    init?(identifier: String, page: ConsentPage) {
+    init?(identifier: String, page: ConsentPage, phoneCountry: String?) {
         let value = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
         switch page.identifierType {
         case .email:
             guard Self.isValidEmail(value) else { return nil }
             email = value
             phone = nil
-            phoneCountry = nil
+            self.phoneCountry = nil
         case .phone:
             guard Self.isValidPhone(value) else { return nil }
             email = nil
             phone = value
-            phoneCountry = value.hasPrefix("+") ? nil : page.defaultCountry
+            self.phoneCountry = value.hasPrefix("+") ? nil : phoneCountry
         }
     }
 

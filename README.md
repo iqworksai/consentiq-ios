@@ -193,9 +193,16 @@ It needs the token of a consent page attached to your iOS property, from the das
 need `ConsentIQ.shared` to be configured.
 
 The ready-made form loads the page and draws it: the company and logo, the intro, every item with
-a toggle (required items are on, locked and tagged), the consent statement, the privacy notice
-link, the email or phone field, Accept, and Reject when the page records refusals. Its wording,
-language and text direction come from the page.
+a toggle, the consent statement, the privacy notice link, the email or phone field (with a country
+picker for a phone, starting at the page's default country), Accept, and Reject when the page
+records refusals. Every toggle starts off, required items included (they are tagged); Accept with a
+required item off asks the person to select it and sends nothing. Its wording, language and text
+direction come from the page. An `identifier` you pass is shown locked, or not at all, when the
+page's identifier field mode says so; otherwise the person can change it.
+
+A change of `token`, `apiURL`, `identifier`, `identityToken` or `propertyKey` starts the form over
+with nothing kept, so the next person never sees the previous one's choices. A change of `language`
+reloads the page and keeps the choices, and the latest callbacks you pass are always the ones called.
 
 ```swift
 PageConsentForm(
@@ -207,7 +214,8 @@ PageConsentForm(
 )
 ```
 
-In UIKit, present `PageConsentViewController` with the same arguments.
+In UIKit, present `PageConsentViewController` with the same arguments; make a new one for each page
+or person.
 
 To draw your own form, use `PageConsent`:
 
@@ -217,10 +225,11 @@ let page = try await pageConsent.load(language: "en")
 if page.requiresHostedPage {
     await UIApplication.shared.open(page.hostedPageURL)
 } else {
+    // `choices` is what the person ticked in your form; never fill it from `isRequired`.
     let recorded = try await pageConsent.submit(
         page: page,
         identifier: "person@example.com",
-        consents: [page.items[0].id: true],
+        consents: choices,
         noticeOpenedAt: noticeOpenedAt
     )
 }
@@ -232,9 +241,11 @@ if page.requiresHostedPage {
   more. A language is asked for by its base code (`hi-IN` asks for `hi`). Without one the page opens
   in the device's language when it follows the browser language. A language the page does not offer
   opens in its default language instead, which takes a second request.
-- `submit(page:identifier:consents:noticeOpenedAt:)` sends every item on the page, a missing one as
-  not granted, and refuses to send when a required item is not granted. A phone number without a
-  leading `+` is sent with the page's default country. Pass `noticeOpenedAt` when the person opened
+- `submit(page:identifier:consents:noticeOpenedAt:phoneCountry:)` sends every item on the page, a
+  missing one as not granted, and refuses to send when a required item is not granted. A phone number
+  without a leading `+` is sent with `phoneCountry`, the ISO2 country the person chose (the page's
+  default country, the visitor's IP country, when you pass none, so show it to them). `refuse` takes
+  the same `phoneCountry`. Pass `noticeOpenedAt` when the person opened
   the notice: with `requireNoticeView` on, a submit without it throws `notice_not_opened` and sends
   nothing, so keep your submit button off until the notice was opened, as the form does.
 - `submit` and `refuse` on a page whose `requiresHostedPage` is true throw `hosted_page_required` and
@@ -266,7 +277,9 @@ leaves the notice unopened, and calls `onError` with `browser_unavailable`.
 **Captcha.** A page with Require CAPTCHA solves one before the first submit. Otherwise a submit is
 sent without one, and when ConsentIQ asks for a captcha it is solved once and the same decision
 sent once more. On Apple TV, which shows no captcha, such a submit fails with `captcha_failed`, and
-the notice link and the hosted page are shown as codes to scan with a phone.
+the notice link and the hosted page are shown as codes to scan with a phone. Showing the notice code
+never counts as opening it, so a page that requires the notice to be opened shows the hosted page's
+code instead, and the person reads the notice and consents on their phone.
 
 ## Callbacks
 
