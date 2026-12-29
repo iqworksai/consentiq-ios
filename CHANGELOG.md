@@ -8,7 +8,8 @@
   through `POST /api/public/collect`, with `mode: "api"`, a fresh nonce per decision, the device
   type, the identity token when given, and the App Attest proof when a `propertyKey` is given.
   Failures throw `PageConsentError` with a stable `code`; nothing is queued or resent. A submit on a
-  page that requires the notice to be opened, without `noticeOpenedAt`, throws `notice_not_opened`,
+  page that requires the notice to be opened, without `noticeOpenedAt` or with one more than a day
+  old or more than a minute ahead, throws `notice_not_opened` (elsewhere such a time is not sent),
   and a submit or refusal on a page that needs the hosted page throws `hosted_page_required`, both
   without sending. A language is asked for by its base code; without one the page loads in the
   device's language, and a language the page does not offer loads in its default language.
@@ -25,13 +26,16 @@
   `browser_unavailable`. A new token, API URL, identifier, identity token or property key starts the
   form over; a new language reloads it and keeps the choices; the latest callbacks are always used; a
   load that lands late, or after a recorded consent, is ignored, and Accept and Reject wait for it.
-  On Apple TV a page that requires the notice shows the hosted page's code, since a shown notice code
-  never counts as opened.
+  Each opening of the notice takes a fresh time, and one more than a day old turns Accept off again.
+  On Apple TV a page that requires the notice, or Require CAPTCHA without an identity token, shows the
+  hosted page's code, since a shown notice code never counts as opened and no captcha can be drawn.
+  The person's "-" country choice is kept when the page reloads in another language.
 - `submit` and `refuse` take an optional `phoneCountry`, the ISO2 country the person chose for a
   phone typed without `+`; left out, the page's default country is sent, and an empty string sends
   none.
-- A page with Require CAPTCHA solves a captcha before the first submit; otherwise one is solved only
-  when ConsentIQ asks, and the decision is sent once more. The captcha page is bound by the consent
+- A page with Require CAPTCHA solves a captcha before the first submit, unless an identity token is
+  passed; otherwise one is solved only when ConsentIQ asks (a `428`, or `CAPTCHA_FAILED` from a page
+  that turned Require CAPTCHA on after it loaded), and the decision is sent once more. The captcha page is bound by the consent
   page's token.
 
 ## 1.2.0

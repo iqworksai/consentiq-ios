@@ -212,20 +212,42 @@ final class PageConsentFormLifecycleTests: XCTestCase {
         XCTAssertEqual(pageLoads.count, 2, "no load starts once a consent is recorded")
     }
 
-    func testTVSendsAPageThatRequiresTheNoticeToThePhone() async throws {
-        stubPage(PageConsentFixtures.consentPointJSON(presentation: #"{"requireNoticeView":true}"#))
-        let requiring = makeModel(settings())
-        await requiring.start(language: nil)
-        let required = try formPage(requiring)
-        stubPage(PageConsentFixtures.consentPointJSON())
-        let informing = makeModel(settings())
-        await informing.start(language: nil)
-        let plain = try formPage(informing)
+    func testTVSendsAPageItCannotCompleteToThePhone() async throws {
+        let required = try await loadedPage(PageConsentFixtures.consentPointJSON(presentation: #"{"requireNoticeView":true}"#))
+        let captchaPage = try await loadedPage(PageConsentFixtures.consentPointJSON(requireCaptcha: true))
+        let plain = try await loadedPage(PageConsentFixtures.consentPointJSON())
+        let draws = PageConsentFormModel.drawsNatively
 
-        XCTAssertFalse(PageConsentFormModel.drawsNatively(required, onTV: true))
-        XCTAssertTrue(PageConsentFormModel.drawsNatively(required, onTV: false))
-        XCTAssertTrue(PageConsentFormModel.drawsNatively(plain, onTV: true))
-        XCTAssertTrue(PageConsentFormModel.drawsNatively(plain, onTV: false))
+        for token in [false, true] {
+            XCTAssertFalse(draws(required, true, token), "notice, token \(token)")
+            XCTAssertTrue(draws(required, false, token))
+            XCTAssertTrue(draws(plain, true, token))
+            XCTAssertTrue(draws(plain, false, token))
+            XCTAssertTrue(draws(captchaPage, false, token))
+        }
+        XCTAssertFalse(draws(captchaPage, true, false), "no captcha on a TV")
+        XCTAssertTrue(draws(captchaPage, true, true), "an identity token stands in for the captcha")
+    }
+
+    private func loadedPage(_ json: String) async throws -> ConsentPage {
+        stubPage(json)
+        let model = makeModel(settings())
+        await model.start(language: nil)
+        return try formPage(model)
+    }
+
+    func testNoCountryPickedStaysPickedWhenThePageReloadsInAnotherLanguage() async throws {
+        stubPage(PageConsentFixtures.consentPointJSON(identifierType: "phone", defaultCountry: "IN"))
+        let model = makeModel(settings(identifier: "98765 43210"))
+        await model.start(language: nil)
+        XCTAssertEqual(model.phoneCountry, "IN")
+        model.phoneCountry = ""
+        stubPage(PageConsentFixtures.consentPointJSON(lang: "hi", identifierType: "phone", defaultCountry: "IN"))
+
+        await model.start(language: "hi")
+
+        XCTAssertEqual(try formPage(model).language, "hi")
+        XCTAssertEqual(model.phoneCountry, "")
     }
 
     func testThePhoneCountryStartsAtThePageDefaultAndThePersonsChoiceIsSent() async throws {

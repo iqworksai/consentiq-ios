@@ -26,11 +26,13 @@ final class PageConsentFormModelTests: XCTestCase {
     private func makeModel(
         _ json: String = PageConsentFixtures.consentPointJSON(),
         identifier: String = "a@b.co",
-        takesHostedPage: Bool = false
+        takesHostedPage: Bool = false,
+        now: (() -> Date)? = nil
     ) -> PageConsentFormModel {
         StubURLProtocol.stub("GET", PageConsentFixtures.consentPointPath, StubResponse(json: json))
         let captcha = captcha!
-        let clock = clock
+        let fixed = clock
+        let clock = now ?? { fixed }
         var onHostedPage: ((URL, [HostedPageReason]) -> Void)?
         if takesHostedPage {
             onHostedPage = { [unowned self] url, reasons in self.hosted.append((url, reasons)) }
@@ -47,11 +49,11 @@ final class PageConsentFormModelTests: XCTestCase {
                     session: URLSession(configuration: StubURLProtocol.sessionConfiguration),
                     captchaProviderFactory: captcha.factory(),
                     appAttestorFactory: { _ in nil },
-                    now: { clock },
+                    now: clock,
                     deviceLanguages: { ["en-US"] }
                 )
             },
-            now: { clock },
+            now: clock,
             onRecorded: { [unowned self] in self.recorded.append($0) },
             onError: { [unowned self] in self.errors.append($0) },
             onHostedPage: onHostedPage
@@ -129,6 +131,34 @@ final class PageConsentFormModelTests: XCTestCase {
         model.set(try XCTUnwrap(page.items.first), true)
 
         XCTAssertEqual(model.noticeOpenedAt, clock)
+        XCTAssertTrue(model.canSubmit(page))
+        await model.submit()
+        XCTAssertEqual(posts.first?.json?["noticeOpenedMsAgo"] as? Int, 0)
+    }
+
+    func testANoticeOpenedMoreThanADayAgoTurnsAcceptOffUntilItIsOpenedAgain() async throws {
+        let time = TestClock(clock)
+        let model = makeModel(PageConsentFixtures.consentPointJSON(presentation: #"{"requireNoticeView":true}"#), now: { time.now })
+        await model.start(language: nil)
+        let page = try formPage(model)
+        for item in page.items where item.isRequired {
+            model.set(item, true)
+        }
+        model.noticeOpened()
+        time.now = clock.addingTimeInterval(10)
+        model.noticeOpened()
+        XCTAssertEqual(model.noticeOpenedAt, clock.addingTimeInterval(10), "each opening takes a fresh time")
+
+        time.now = clock.addingTimeInterval(25 * 3600)
+
+        XCTAssertFalse(model.canSubmit(page))
+        await model.submit()
+        XCTAssertNil(model.noticeOpenedAt)
+        XCTAssertEqual(model.errorText, "Open the privacy notice to continue.")
+        XCTAssertTrue(posts.isEmpty)
+
+        model.noticeOpened()
+
         XCTAssertTrue(model.canSubmit(page))
         await model.submit()
         XCTAssertEqual(posts.first?.json?["noticeOpenedMsAgo"] as? Int, 0)
@@ -249,5 +279,13 @@ final class PageConsentFormModelTests: XCTestCase {
         XCTAssertEqual(page.language, "hi")
         XCTAssertEqual(StubURLProtocol.requests(matching: "GET", PageConsentFixtures.consentPointPath).last?.url.query, "lang=hi")
         XCTAssertTrue(model.isOn(optional))
+    }
+}
+
+private final class TestClock {
+    var now: Date
+
+    init(_ now: Date) {
+        self.now = now
     }
 }

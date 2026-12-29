@@ -73,7 +73,7 @@ struct PageConsentFormContent: View {
             case .hosted(let page):
                 hosted(page)
             case .form(let page):
-                if PageConsentFormModel.drawsOnThisDevice(page) {
+                if model.drawsOnThisDevice(page) {
                     form(page)
                 } else {
                     hosted(page)

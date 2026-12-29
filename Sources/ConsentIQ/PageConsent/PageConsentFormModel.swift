@@ -57,10 +57,13 @@ final class PageConsentFormModel: ObservableObject {
     private var language: String?
     private var requestedLanguage: String?
     private var loadCount = 0
+    private var countrySeeded = false
     private let identifierPassed: Bool
+    private let hasIdentityToken: Bool
 
     init(
         identifier: String,
+        hasIdentityToken: Bool = false,
         makeConsent: @escaping @MainActor () -> PageConsent,
         now: @escaping () -> Date = { Date() },
         onRecorded: ((RecordedPageConsent) -> Void)? = nil,
@@ -69,6 +72,7 @@ final class PageConsentFormModel: ObservableObject {
     ) {
         self.identifier = identifier
         identifierPassed = !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        self.hasIdentityToken = hasIdentityToken
         self.makeConsent = makeConsent
         self.now = now
         self.onRecorded = onRecorded
@@ -91,6 +95,7 @@ final class PageConsentFormModel: ObservableObject {
     ) {
         self.init(
             identifier: settings.identifier,
+            hasIdentityToken: !(settings.identityToken ?? "").isEmpty,
             makeConsent: { makeConsent(settings) },
             onRecorded: callbacks.onRecorded,
             onError: callbacks.onError,
@@ -110,16 +115,19 @@ final class PageConsentFormModel: ObservableObject {
         return false
     }
 
-    /// tvOS opens no notice, so a page that requires it is completed on a phone through the hosted page's code.
-    static func drawsNatively(_ page: ConsentPage, onTV: Bool) -> Bool {
-        !(onTV && page.requireNoticeView)
+    /// tvOS opens no notice and draws no captcha, so a page that needs either is completed on a phone
+    /// through the hosted page's code. An identity token stands in for the captcha.
+    static func drawsNatively(_ page: ConsentPage, onTV: Bool, hasIdentityToken: Bool) -> Bool {
+        guard onTV else { return true }
+        let needsCaptcha = page.requireCaptcha && !hasIdentityToken
+        return !page.requireNoticeView && !needsCaptcha
     }
 
-    static func drawsOnThisDevice(_ page: ConsentPage) -> Bool {
+    func drawsOnThisDevice(_ page: ConsentPage) -> Bool {
         #if os(tvOS)
-        return drawsNatively(page, onTV: true)
+        return Self.drawsNatively(page, onTV: true, hasIdentityToken: hasIdentityToken)
         #else
-        return drawsNatively(page, onTV: false)
+        return Self.drawsNatively(page, onTV: false, hasIdentityToken: hasIdentityToken)
         #endif
     }
 
@@ -167,9 +175,10 @@ final class PageConsentFormModel: ObservableObject {
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    /// The notice must be opened first and has not been; a page that requires it but links none can only be refused.
+    /// The notice must be opened first and has not been within the last day; a page that requires it but
+    /// links none can only be refused.
     func noticeBlocksSubmit(_ page: ConsentPage) -> Bool {
-        page.requireNoticeView && noticeOpenedAt == nil
+        page.requireNoticeView && !PageConsent.isNoticeOpenFresh(noticeOpenedAt, now: now())
     }
 
     func canSubmit(_ page: ConsentPage) -> Bool {
@@ -177,9 +186,7 @@ final class PageConsentFormModel: ObservableObject {
     }
 
     func noticeOpened() {
-        if noticeOpenedAt == nil {
-            noticeOpenedAt = now()
-        }
+        noticeOpenedAt = now()
         unopenedURL = nil
     }
 
@@ -234,8 +241,12 @@ final class PageConsentFormModel: ObservableObject {
             next[item.id] = choices[item.id] == true
         }
         choices = next
-        if phoneCountry.isEmpty, let country = loaded.defaultCountry {
-            phoneCountry = country.uppercased()
+        // Seeded once: an empty country after that is the person's choice of none, kept across languages.
+        if !countrySeeded {
+            countrySeeded = true
+            if phoneCountry.isEmpty, let country = loaded.defaultCountry {
+                phoneCountry = country.uppercased()
+            }
         }
         if loaded.requiresHostedPage {
             phase = .hosted(loaded)
@@ -260,6 +271,8 @@ final class PageConsentFormModel: ObservableObject {
     func submit() async {
         guard case .form(let page) = phase, let consent, !isSubmitting, !isLoading else { return }
         guard !noticeBlocksSubmit(page) else {
+            // A time too old to keep is dropped, so Accept stays off until the notice is opened again.
+            noticeOpenedAt = nil
             errorText = page.labels.errOpenNotice
             return
         }

@@ -157,8 +157,20 @@ public final class PageConsent {
         return response.defaultLanguage
     }
 
+    /// ConsentIQ keeps a notice open time at most a day old, and allows this device's clock a minute ahead.
+    nonisolated static let noticeOpenMaxAge: TimeInterval = 24 * 60 * 60
+    nonisolated static let noticeOpenClockSkew: TimeInterval = 60
+
+    /// The notice was opened recently enough for ConsentIQ to keep the time with the consent.
+    nonisolated static func isNoticeOpenFresh(_ openedAt: Date?, now: Date) -> Bool {
+        guard let openedAt else { return false }
+        let age = now.timeIntervalSince(openedAt)
+        return age >= -noticeOpenClockSkew && age <= noticeOpenMaxAge
+    }
+
     /// Records the person's choices. Every item on the page is sent, missing ones as not granted, and
-    /// required items must be granted. `noticeOpenedAt` is when they opened the privacy notice, if they did.
+    /// required items must be granted. `noticeOpenedAt` is when they opened the privacy notice, if they did;
+    /// a time more than a day old, or more than a minute ahead, counts as not opened.
     /// `phoneCountry` is the ISO2 country the person chose for a phone typed without `+`. Left out, the
     /// page's default country is sent, so show it to them; empty, none is sent.
     public func submit(
@@ -169,10 +181,11 @@ public final class PageConsent {
         phoneCountry: String? = nil
     ) async throws -> RecordedPageConsent {
         try Self.checkNativePage(page)
-        if page.requireNoticeView && noticeOpenedAt == nil {
+        let openedAt = Self.isNoticeOpenFresh(noticeOpenedAt, now: now()) ? noticeOpenedAt : nil
+        if page.requireNoticeView && openedAt == nil {
             throw PageConsentError(
                 code: PageConsentError.Code.noticeNotOpened,
-                message: "This consent page requires the privacy notice to be opened first",
+                message: "This consent page requires the privacy notice to be opened within the last day",
                 field: "noticeOpenedMsAgo"
             )
         }
@@ -185,7 +198,7 @@ public final class PageConsent {
             )
         }
         let subject = try Self.subject(identifier, page: page, phoneCountry: phoneCountry)
-        return try await record(page: page, subject: subject, consents: values, refusal: false, noticeOpenedAt: noticeOpenedAt)
+        return try await record(page: page, subject: subject, consents: values, refusal: false, noticeOpenedAt: openedAt)
     }
 
     /// Records that the person refused every item. Only a page that records refusals accepts one.
@@ -240,8 +253,9 @@ public final class PageConsent {
         let nonce = makeNonce()
         let context = ConsentSubmissionContext.current
         let signedToken = self.identityToken.flatMap { $0.isEmpty ? nil : $0 }
+        // An identity token stands in for the captcha, so with one a captcha is solved only if asked for.
         let firstToken: String?
-        if page.requireCaptcha {
+        if page.requireCaptcha && signedToken == nil {
             firstToken = try await solveCaptcha()
         } else {
             firstToken = nil
@@ -267,18 +281,23 @@ public final class PageConsent {
         return RecordedPageConsent(consentId: result.consentId, proofHash: result.proofHash, refusal: refusal, consents: consents)
     }
 
-    /// Posts once and, when challenged as automated with no captcha sent, solves one and posts once more.
+    /// Posts once and, when asked for a captcha with none sent, solves one and posts once more.
     private func postAnsweringChallenge(
         firstToken: String?,
         body: (String?) -> PageConsentSubmission
     ) async throws -> ConsentSubmissionResult {
         do {
             return try await post(body(firstToken))
-        } catch let error as PageConsentError where error.statusCode == 428 && firstToken == nil {
+        } catch let error as PageConsentError where firstToken == nil && Self.asksForCaptcha(error) {
             logger.debug("Challenged; solving a captcha and sending once more")
             let token = try await solveCaptcha()
             return try await post(body(token))
         }
+    }
+
+    /// A 428, or a 400 `CAPTCHA_FAILED` from a page that turned Require CAPTCHA on after it was loaded.
+    nonisolated static func asksForCaptcha(_ error: PageConsentError) -> Bool {
+        error.statusCode == 428 || (error.statusCode == 400 && error.code == PageConsentError.Code.captchaFailed)
     }
 
     private func post(_ submission: PageConsentSubmission) async throws -> ConsentSubmissionResult {

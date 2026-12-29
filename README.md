@@ -249,8 +249,10 @@ if page.requiresHostedPage {
   page's default country (the visitor's IP country) is sent, so show it to them; an empty string
   sends none, and ConsentIQ reads the number in your organization's country. `refuse` takes the same
   `phoneCountry`. Pass `noticeOpenedAt` when the person opened
-  the notice: with `requireNoticeView` on, a submit without it throws `notice_not_opened` and sends
-  nothing, so keep your submit button off until the notice was opened, as the form does.
+  the notice: with `requireNoticeView` on, a submit without it, or with a time more than a day old
+  or more than a minute ahead of the device clock, throws `notice_not_opened` and sends nothing, so
+  keep your submit button off until the notice was opened, as the form does. Elsewhere such a time is
+  not sent.
 - `submit` and `refuse` on a page whose `requiresHostedPage` is true throw `hosted_page_required` and
   send nothing: such a page is completed on the hosted page.
 - `refuse(page:identifier:)` records that the person refused every item; it needs no notice. A page
@@ -277,12 +279,14 @@ neither shown nor sent.
 app can open the notice or the hosted page, the form shows the link as a code to scan and as text,
 leaves the notice unopened, and calls `onError` with `browser_unavailable`.
 
-**Captcha.** A page with Require CAPTCHA solves one before the first submit. Otherwise a submit is
-sent without one, and when ConsentIQ asks for a captcha it is solved once and the same decision
-sent once more. On Apple TV, which shows no captcha, such a submit fails with `captcha_failed`, and
-the notice link and the hosted page are shown as codes to scan with a phone. Showing the notice code
-never counts as opening it, so a page that requires the notice to be opened shows the hosted page's
-code instead, and the person reads the notice and consents on their phone.
+**Captcha.** A page with Require CAPTCHA solves one before the first submit, unless an
+`identityToken` is passed, which stands in for it. Otherwise a submit is sent without one, and when
+ConsentIQ asks for a captcha (a `428`, or `CAPTCHA_FAILED` from a page that turned Require CAPTCHA on
+after it loaded) it is solved once and the same decision sent once more. Apple TV shows no captcha,
+and the notice link and the hosted page are shown as codes to scan with a phone. Showing the notice
+code never counts as opening it, so a page that requires the notice to be opened, or Require CAPTCHA
+without an identity token, shows the hosted page's code instead, and the person consents on their
+phone.
 
 ## Callbacks
 
