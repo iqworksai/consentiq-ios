@@ -92,6 +92,23 @@ final class PageConsentLoadTests: XCTestCase {
         XCTAssertFalse(page.showsLanguageSwitcher)
     }
 
+    func testItemTagsAreThePagesOwnLabels() {
+        func item(_ isRequired: Bool) -> PageConsentItem {
+            PageConsentItem(id: "i", label: "Item", description: nil, dataItems: [], isRequired: isRequired)
+        }
+        let own = PageConsentLabels(values: ["required": "Mandatory", "optional": "Your choice", "tagRequired": "Required"])
+        XCTAssertEqual(own.tag(for: item(true)), "Mandatory")
+        XCTAssertEqual(own.tag(for: item(false)), "Your choice")
+
+        let cleared = PageConsentLabels(values: ["required": "", "optional": "", "tagRequired": "Required"])
+        XCTAssertNil(cleared.tag(for: item(true)))
+        XCTAssertNil(cleared.tag(for: item(false)))
+
+        let older = PageConsentLabels(values: [:])
+        XCTAssertEqual(older.tag(for: item(true)), "Required")
+        XCTAssertNil(older.tag(for: item(false)))
+    }
+
     func testLoadAsksForTheLanguageAndReadsRightToLeft() async throws {
         let page = try await load(PageConsentFixtures.consentPointJSON(lang: "ur", isRtl: true), language: "ur")
 

@@ -206,8 +206,8 @@ struct PageConsentFormContent: View {
                         HStack(spacing: 6) {
                             Text(item.label)
                                 .font(.subheadline.weight(.medium))
-                            if item.isRequired {
-                                Text(labels.tagRequired)
+                            if let tag = labels.tag(for: item) {
+                                Text(tag)
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(primary)
                             }

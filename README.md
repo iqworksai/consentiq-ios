@@ -183,7 +183,9 @@ Build one with `FormConsent(consentIQ: .shared)` after initialization, or with a
 `propertyKey` and `subjectId`.
 
 `ConsentSheetContent` is the sheet body if you want to host it yourself; `ConsentGate` renders
-its content only when a category is granted and can show a placeholder while loading.
+its content only when a category is granted and can show a placeholder while loading. Each category in
+the sheet carries the organization's Essential or Non-essential label, the same ones its consent pages
+show; a cleared label shows no tag.
 
 ## Page consent
 

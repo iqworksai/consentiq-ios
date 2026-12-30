@@ -218,15 +218,26 @@ public struct CategoryTranslation: Decodable, Sendable {
 public struct TranslationSet: Decodable, Sendable {
     public var bannerDescription: String?
     public var categories: [String: CategoryTranslation]
+    /// The tag on a required category. Empty shows none; nil from an older server.
+    public var essentialLabel: String?
+    /// The tag on every other category. Empty shows none; nil from an older server.
+    public var nonEssentialLabel: String?
 
     enum CodingKeys: String, CodingKey {
-        case bannerDescription, categories
+        case bannerDescription, categories, essentialLabel, nonEssentialLabel
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         bannerDescription = try container.decodeIfPresent(String.self, forKey: .bannerDescription)
         categories = try container.decodeIfPresent([String: CategoryTranslation].self, forKey: .categories) ?? [:]
+        essentialLabel = try container.decodeIfPresent(String.self, forKey: .essentialLabel)
+        nonEssentialLabel = try container.decodeIfPresent(String.self, forKey: .nonEssentialLabel)
+    }
+
+    func tag(for category: CategoryInfo) -> String? {
+        let tag = category.isRequired ? essentialLabel : nonEssentialLabel
+        return tag?.isEmpty == false ? tag : nil
     }
 }
 

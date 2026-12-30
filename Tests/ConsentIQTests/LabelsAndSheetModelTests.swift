@@ -48,6 +48,31 @@ final class LabelsAndSheetModelTests: XCTestCase {
         XCTAssertEqual(config.translations(for: "en")?.categories["analytics"]?.title, "Analytics")
     }
 
+    private func translations(_ fields: String) throws -> TranslationSet {
+        try JSONDecoder().decode(TranslationSet.self, from: Data("{\(fields)}".utf8))
+    }
+
+    func testCategoryTagsAreTheEssentialAndNonEssentialLabels() throws {
+        let set = try translations(#""essentialLabel":"Mandatory","nonEssentialLabel":"Your choice""#)
+        XCTAssertEqual(set.tag(for: config.categories[0]), "Mandatory")
+        XCTAssertEqual(set.tag(for: config.categories[1]), "Your choice")
+    }
+
+    func testClearedCategoryTagShowsNone() throws {
+        let set = try translations(#""essentialLabel":"Mandatory","nonEssentialLabel":"""#)
+        XCTAssertEqual(set.nonEssentialLabel, "")
+        XCTAssertEqual(set.tag(for: config.categories[0]), "Mandatory")
+        XCTAssertNil(set.tag(for: config.categories[1]))
+    }
+
+    func testOlderServerWithoutTagsShowsNone() throws {
+        let set = try XCTUnwrap(config.translations(for: "en"))
+        XCTAssertNil(set.essentialLabel)
+        XCTAssertNil(set.nonEssentialLabel)
+        XCTAssertNil(set.tag(for: config.categories[0]))
+        XCTAssertNil(set.tag(for: config.categories[1]))
+    }
+
     func testNoticeURLAppendsLangWithCorrectSeparator() throws {
         let withQuery = try XCTUnwrap(config.banner?.noticeURL(language: "ar-EG"))
         XCTAssertEqual(withQuery.absoluteString, "https://consent.example.test/api/public/privacy/pk_test_property?notice=n-1&lang=ar-EG")
