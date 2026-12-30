@@ -54,6 +54,11 @@ public struct PageConsentLabels: Sendable, Equatable {
         return fallback
     }
 
+    func tag(for item: PageConsentItem) -> String? {
+        let tag = item.isRequired ? values["required"] ?? tagRequired : values["optional"]
+        return tag?.isEmpty == false ? tag : nil
+    }
+
     public var accept: String { text("accept", "Accept") }
     public var reject: String { text("reject", "Reject") }
     public var recording: String { text("recording", "Recording...") }

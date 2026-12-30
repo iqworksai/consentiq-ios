@@ -110,8 +110,15 @@ public struct ConsentSheetContent: View {
                 let translation = translations?.categories[category.code]
                 Toggle(isOn: binding(for: category, config: config)) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(translation?.title ?? category.name)
-                            .font(.subheadline.weight(.medium))
+                        HStack(spacing: 6) {
+                            Text(translation?.title ?? category.name)
+                                .font(.subheadline.weight(.medium))
+                            if let tag = translations?.tag(for: category) {
+                                Text(tag)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(primary)
+                            }
+                        }
                         if let description = translation?.description ?? category.description, !description.isEmpty {
                             Text(description)
                                 .font(.caption)
