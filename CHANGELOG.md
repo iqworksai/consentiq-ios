@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
+
+1.2.0 was never published. 1.3.0 is the first release after 1.0.0 and also carries its changes.
 
 - Page consent: `PageConsent` loads a ConsentIQ consent page (`load(language:)`, from
   `GET /api/public/consent-point/{token}`) and records a named person's consent to its items
