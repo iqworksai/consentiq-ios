@@ -185,6 +185,109 @@ Build one with `FormConsent(consentIQ: .shared)` after initialization, or with a
 `ConsentSheetContent` is the sheet body if you want to host it yourself; `ConsentGate` renders
 its content only when a category is granted and can show a placeholder while loading.
 
+## Page consent
+
+Cookie consent (everything above) is an anonymous choice of categories. Page consent is a named
+person, by email or phone, agreeing to a ConsentIQ consent page's items under its privacy notice.
+It needs the token of a consent page attached to your iOS property, from the dashboard. It does not
+need `ConsentIQ.shared` to be configured.
+
+The ready-made form loads the page and draws it: the company and logo, the intro, every item with
+a toggle, the consent statement, the privacy notice link, the email or phone field (with a country
+picker for a phone, starting at the page's default country), Accept, and Reject when the page
+records refusals. Every toggle starts off, required items included (they are tagged); Accept with a
+required item off asks the person to select it and sends nothing. Its wording, language and text
+direction come from the page. An `identifier` you pass is shown locked, or not at all, when the
+page's identifier field mode says so; otherwise the person can change it. A locked phone number
+keeps its country picker usable, and a hidden one is sent with no country, since nobody saw one;
+picking "-" sends none either.
+
+A change of `token`, `apiURL`, `identifier`, `identityToken` or `propertyKey` starts the form over
+with nothing kept, so the next person never sees the previous one's choices. A change of `language`
+reloads the page and keeps the choices, and the latest callbacks you pass are always the ones called.
+
+```swift
+PageConsentForm(
+    token: "YOUR_CONSENT_PAGE_TOKEN",
+    identifier: user.email,
+    propertyKey: "YOUR_IOS_PROPERTY_KEY",
+    onRecorded: { consent in print("Recorded", consent.consentId) },
+    onError: { error in print("Page consent failed:", error.code) }
+)
+```
+
+In UIKit, present `PageConsentViewController` with the same arguments; make a new one for each page
+or person.
+
+To draw your own form, use `PageConsent`:
+
+```swift
+let pageConsent = PageConsent(token: "YOUR_CONSENT_PAGE_TOKEN", propertyKey: "YOUR_IOS_PROPERTY_KEY")
+let page = try await pageConsent.load(language: "en")
+if page.requiresHostedPage {
+    await UIApplication.shared.open(page.hostedPageURL)
+} else {
+    // `choices` is what the person ticked in your form; never fill it from `isRequired`.
+    let recorded = try await pageConsent.submit(
+        page: page,
+        identifier: "person@example.com",
+        consents: choices,
+        noticeOpenedAt: noticeOpenedAt
+    )
+}
+```
+
+- `load(language:)` returns a `ConsentPage`: its `items` (`id`, `label`, `description`,
+  `dataItems`, `isRequired`), `identifierType`, `noticeURL`, `labels` (every label the page shows,
+  in its language), `languages`, `isRTL`, `brandColor`, `requireNoticeView`, `recordRefusals` and
+  more. A language is asked for by its base code (`hi-IN` asks for `hi`). Without one the page opens
+  in the device's language when it follows the browser language. A language the page does not offer
+  opens in its default language instead, which takes a second request.
+- `submit(page:identifier:consents:noticeOpenedAt:phoneCountry:)` sends every item on the page, a
+  missing one as not granted, and refuses to send when a required item is not granted. A phone number
+  without a leading `+` is sent with `phoneCountry`, the ISO2 country the person chose. Left out, the
+  page's default country (the visitor's IP country) is sent, so show it to them; an empty string
+  sends none, and ConsentIQ reads the number in your organization's country. `refuse` takes the same
+  `phoneCountry`. Pass `noticeOpenedAt` when the person opened
+  the notice: with `requireNoticeView` on, a submit without it, or with a time more than a day old
+  or more than a minute ahead of the device clock, throws `notice_not_opened` and sends nothing, so
+  keep your submit button off until the notice was opened, as the form does. Elsewhere such a time is
+  not sent.
+- `submit` and `refuse` on a page whose `requiresHostedPage` is true throw `hosted_page_required` and
+  send nothing: such a page is completed on the hosted page.
+- `refuse(page:identifier:)` records that the person refused every item; it needs no notice. A page
+  that does not record refusals throws `refusals_not_recorded` without sending anything; just close
+  your form.
+- `identityToken` is your server's signature for the person, passed through unchanged.
+- `propertyKey` is the iOS property the page is delivered on. With it each submit carries your app's
+  App Attest proof, shared with the SDK's registration for that property; without it no proof is
+  sent and ConsentIQ treats the submit as it would a browser's.
+- Nothing is queued or resent: a failed submit throws `PageConsentError`, whose `code` is one of
+  `notice_not_opened`, `hosted_page_required`, `required_consent_missing`, `invalid_identifier`,
+  `captcha_failed`, `delivery_disabled`, `refusals_not_recorded`, `identity_not_verified`,
+  `not_found`, `rate_limited`, `refused`, `server` or `network`. Decide on the code, never on
+  `message`.
+
+**Hosted page.** The native form draws adult consent for the page's main identifier. A page that
+needs more goes to the hosted page instead, and `hostedPageReasons` says why: `child_page` (a child
+consent page), `guardian_gate` (the page asks who the consent is for, and a parent or guardian may
+need to verify) or `required_fields` (a required additional field). The form opens `hostedPageURL`
+in the browser itself, or calls `onHostedPage` when you pass one. Optional additional fields are
+neither shown nor sent.
+
+**No browser.** The form counts the notice as opened only once the system opened its link. When no
+app can open the notice or the hosted page, the form shows the link as a code to scan and as text,
+leaves the notice unopened, and calls `onError` with `browser_unavailable`.
+
+**Captcha.** A page with Require CAPTCHA solves one before the first submit, unless an
+`identityToken` is passed, which stands in for it. Otherwise a submit is sent without one, and when
+ConsentIQ asks for a captcha (a `428`, or `CAPTCHA_FAILED` from a page that turned Require CAPTCHA on
+after it loaded) it is solved once and the same decision sent once more. Apple TV shows no captcha,
+and the notice link and the hosted page are shown as codes to scan with a phone. Showing the notice
+code never counts as opening it, so a page that requires the notice to be opened, or Require CAPTCHA
+without an identity token, shows the hosted page's code instead, and the person consents on their
+phone.
+
 ## Callbacks
 
 All callbacks are optional fields on `ConsentIQConfig` and run on the main actor.

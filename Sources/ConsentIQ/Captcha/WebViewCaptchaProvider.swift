@@ -12,7 +12,14 @@ final class WebViewCaptchaProvider: NSObject, CaptchaTokenProviding, ScriptMessa
     private static var providers: [URL: WebViewCaptchaProvider] = [:]
 
     static func shared(apiURL: URL, propertyKey: String) -> WebViewCaptchaProvider {
-        let pageURL = pageURL(apiURL: apiURL, propertyKey: propertyKey)
+        shared(pageURL: pageURL(apiURL: apiURL, propertyKey: propertyKey))
+    }
+
+    static func shared(apiURL: URL, consentToken: String) -> WebViewCaptchaProvider {
+        shared(pageURL: pageURL(apiURL: apiURL, consentToken: consentToken))
+    }
+
+    private static func shared(pageURL: URL) -> WebViewCaptchaProvider {
         if let provider = providers[pageURL] {
             return provider
         }
@@ -23,8 +30,17 @@ final class WebViewCaptchaProvider: NSObject, CaptchaTokenProviding, ScriptMessa
 
     /// The key binds each token to the property, so it cannot be spent on another one.
     nonisolated static func pageURL(apiURL: URL, propertyKey: String) -> URL {
+        pageURL(apiURL: apiURL, binding: URLQueryItem(name: "key", value: propertyKey))
+    }
+
+    /// A consent page's token binds each captcha token to that page's property.
+    nonisolated static func pageURL(apiURL: URL, consentToken: String) -> URL {
+        pageURL(apiURL: apiURL, binding: URLQueryItem(name: "token", value: consentToken))
+    }
+
+    private nonisolated static func pageURL(apiURL: URL, binding: URLQueryItem) -> URL {
         var components = URLComponents(url: apiURL.appendingPathComponent(pagePath), resolvingAgainstBaseURL: false)
-        components?.queryItems = [URLQueryItem(name: "key", value: propertyKey)]
+        components?.queryItems = [binding]
         return components?.url ?? apiURL.appendingPathComponent(pagePath)
     }
 
